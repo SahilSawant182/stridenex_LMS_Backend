@@ -1,0 +1,76 @@
+<!-- Item 63: Instructor Commission Tier Changed -->
+<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+
+  <!-- Header -->
+  <div style="background: linear-gradient(135deg, #6b21a8 0%, #7e22ce 50%, #a855f7 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div style="display:inline-block; background: rgba(255,255,255,0.2); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">🏆</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Commission Tier Updated!</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Your instructor revenue share rate has changed</p>
+  </div>
+
+  <!-- Body -->
+  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+
+    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ instructor_name }}</strong>,</p>
+
+    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+      Congratulations! Your instructor commission tier has been updated to <strong style="color: #7e22ce;">{{ tier_label }}</strong>. Here are the updated details regarding your revenue share and platform fees:
+    </p>
+
+    <!-- Tier Breakdown Card -->
+    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #e9d5ff; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(126,34,206,0.08);">
+      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #7e22ce; text-transform: uppercase; margin-bottom: 12px;">🌟 Tier Details</div>
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 45%;">New Commission Tier</td>
+          <td style="padding: 8px 0; font-size: 14px;">
+            <span style="background: #f3e8ff; color: #6b21a8; font-size: 13px; font-weight: 800; padding: 4px 12px; border-radius: 20px;">{{ tier_label }}</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Your Revenue Share</td>
+          <td style="padding: 8px 0; color: #7e22ce; font-size: 15px; font-weight: 800; border-top: 1px solid #f1f5f9;">{{ instructor_share }}%</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Platform Fee</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ commission_rate }}%</td>
+        </tr>
+        {% if gross_threshold %}
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Earnings Threshold</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ gross_threshold }} {{ currency }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Effective Date</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ effective_date }}</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Info Box -->
+    <div style="background: #faf5ff; border-radius: 12px; border-left: 4px solid #a855f7; padding: 16px 20px; margin-bottom: 24px;">
+      <p style="color: #581c87; font-size: 14px; line-height: 1.6; margin: 0;">
+        📈 Your updated revenue share will automatically apply to all upcoming sales and next payout cycle.
+      </p>
+    </div>
+
+    <!-- CTA Button -->
+    <div style="text-align: center; margin-bottom: 24px;">
+      <a href="{{ site_url }}{{ dashboard_link }}" style="display: inline-block; background: linear-gradient(135deg, #6b21a8 0%, #7e22ce 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px;">
+        📊 View Instructor Analytics
+      </a>
+    </div>
+
+    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
+      Thank you for being a valued instructor on our platform!
+    </p>
+  </div>
+
+  <!-- Footer -->
+  <div style="background: #581c87; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
+    <p style="color: rgba(255,255,255,0.7); font-size: 13px; margin: 0 0 8px;">Growing and succeeding together 🌟</p>
+    <p style="color: rgba(255,255,255,0.45); font-size: 12px; margin: 0;">{{ app_name }} &bull; <a href="{{ site_url }}" style="color: rgba(255,255,255,0.45); text-decoration: none;">{{ site_url }}</a></p>
+  </div>
+
+</div>

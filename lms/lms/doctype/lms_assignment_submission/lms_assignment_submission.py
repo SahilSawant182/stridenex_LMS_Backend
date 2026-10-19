@@ -133,6 +133,65 @@ class LMSAssignmentSubmission(Document):
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "LMS: Assignment submission instructor notification failed")
 
+		self.send_submission_email_to_instructor(instructors)
+
+	def send_submission_email_to_instructor(self, instructors=None):
+		"""Item 22: Send email notification to instructor/evaluator on student assignment submission."""
+		if not instructors:
+			evaluator = frappe.db.get_value("LMS Assignment", self.assignment, "evaluator")
+			if not evaluator and self.course:
+				instructors = frappe.get_all(
+					"Course Instructor",
+					{"parent": self.course, "parenttype": "LMS Course"},
+					pluck="instructor",
+				)
+			else:
+				instructors = [evaluator] if evaluator else []
+
+		if not instructors:
+			return
+
+		outgoing = frappe.get_cached_value(
+			"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
+		)
+		if not (outgoing or frappe.conf.get("mail_login")):
+			return
+
+		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
+		course_title = frappe.db.get_value("LMS Course", self.course, "title") or "" if self.course else ""
+		assignment_title = self.assignment_title or frappe.db.get_value("LMS Assignment", self.assignment, "title") or self.assignment
+		from lms.lms.utils import get_frontend_url
+		site_url = get_frontend_url()
+		app_name = "Stridenex-LMS"
+		submission_link = f"/assignment-submission/{self.assignment}/{self.name}"
+		submission_date = frappe.utils.format_datetime(self.creation or frappe.utils.now_datetime(), "medium")
+
+		subject = _("📥 New Assignment Submission: {0} by {1}").format(assignment_title, student_name)
+
+		for instructor_email in instructors:
+			eval_name = frappe.db.get_value("User", instructor_email, "full_name") or instructor_email
+			args = {
+				"evaluator_name": eval_name,
+				"student_name": student_name,
+				"assignment_title": assignment_title,
+				"course_title": course_title,
+				"submission_date": submission_date,
+				"submission_link": submission_link,
+				"site_url": site_url,
+				"app_name": app_name,
+			}
+			try:
+				frappe.sendmail(
+					recipients=instructor_email,
+					subject=subject,
+					template="instructor_assignment_submission",
+					args=args,
+					header=[subject, "indigo"],
+					retry=3,
+				)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Assignment submission instructor email failed")
+
 	def validate_duplicates(self):
 		if frappe.db.exists(
 			"LMS Assignment Submission",

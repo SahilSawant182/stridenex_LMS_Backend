@@ -581,6 +581,58 @@ def send_batch_start_reminder():
 		students = frappe.get_all("LMS Batch Enrollment", {"batch": batch.name}, ["member", "member_name"])
 		for student in students:
 			send_mail(batch, student)
+		send_instructor_batch_start_reminder(batch, len(students))
+
+
+def send_instructor_batch_start_reminder(batch, student_count=0):
+	"""Item 13: Instructor Batch Start Reminder - Remind instructors that their batch starts tomorrow."""
+	outgoing = frappe.get_cached_value(
+		"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
+	)
+	if not (outgoing or frappe.conf.get("mail_login")):
+		return
+
+	instructors = frappe.get_all(
+		"Course Instructor",
+		{"parent": batch.name, "parenttype": "LMS Batch"},
+		pluck="instructor",
+	)
+	if not instructors:
+		return
+
+	from lms.lms.utils import get_frontend_url
+	app_name = "Stridenex-LMS"
+	site_url = get_frontend_url()
+	batch_link = f"/batch/{batch.name}"
+	start_date_str = frappe.utils.format_date(batch.start_date, "medium")
+	start_time_str = frappe.utils.format_time(batch.start_time, "hh:mm a") if batch.start_time else "TBD"
+
+	for instructor_email in instructors:
+		inst_name = frappe.db.get_value("User", instructor_email, "full_name") or instructor_email
+		subject = _("⏰ Preparation Reminder: Batch '{0}' starts tomorrow!").format(batch.title)
+		args = {
+			"instructor_name": inst_name,
+			"batch_title": batch.title,
+			"batch_name": batch.name,
+			"start_date": start_date_str,
+			"start_time": start_time_str,
+			"medium": batch.medium or "Online",
+			"student_count": student_count,
+			"batch_link": batch_link,
+			"site_url": site_url,
+			"app_name": app_name,
+		}
+		try:
+			frappe.sendmail(
+				recipients=instructor_email,
+				subject=subject,
+				template="instructor_batch_start_reminder",
+				args=args,
+				header=[subject, "orange"],
+				retry=3,
+			)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "LMS: Instructor batch start reminder failed")
 
 
 def send_mail(batch, student):

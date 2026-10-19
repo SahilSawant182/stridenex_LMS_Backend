@@ -278,7 +278,6 @@ def send_mail(doc):
 	)
 
 
-<<<<<<< Updated upstream
 def has_permission(doc, ptype="read", user=None):
 	"""A Course Creator's unconditional DocPerm row narrowed to the batches they
 	author. Moderator and Batch Evaluator keep today's blanket access; an
@@ -319,7 +318,6 @@ def get_permission_query_conditions(user=None):
 	member = LiteralValue(frappe.db.escape(user))
 	condition = Bracket((enrollment.member == member) | authored_batch_condition(enrollment.batch, user))
 	return condition.get_sql(with_namespace=True, quote_char="`" if frappe.db.db_type == "mariadb" else '"')
-=======
 
 
 @frappe.whitelist()
@@ -553,4 +551,3 @@ def get_enrolled_students(batch=None, member=None, txt="", limit=20, start=0):
             "message": str(e)
         }
 
->>>>>>> Stashed changes

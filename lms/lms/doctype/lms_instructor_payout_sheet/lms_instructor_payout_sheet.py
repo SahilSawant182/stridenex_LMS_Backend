@@ -1,9 +1,83 @@
 import frappe
+from frappe import _
 from frappe.model.document import Document
 
 class LMSInstructorPayoutSheet(Document):
     def validate(self):
         self.title = f"Instructor Payout: {self.start_date} to {self.end_date} ({self.billing_cycle})"
+
+    def on_submit(self):
+        self.notify_instructors_of_payout()
+
+    def notify_instructors_of_payout(self):
+        """Item 62: Send email to each instructor when payout sheet is generated/released."""
+        outgoing = frappe.get_cached_value(
+            "Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
+        )
+        if not (outgoing or frappe.conf.get("mail_login")):
+            return
+
+        from lms.lms.utils import get_frontend_url
+        site_url = get_frontend_url()
+        app_name = "Stridenex-LMS"
+        payout_link = "/instructor/payouts"
+        start_date = getattr(self, "start_date", None) or frappe.utils.nowdate()
+        end_date = getattr(self, "end_date", None) or frappe.utils.nowdate()
+        period_str = f"{frappe.utils.format_date(start_date, 'medium')} - {frappe.utils.format_date(end_date, 'medium')}"
+
+        rows = getattr(self, "instructor_rows", None) or frappe.get_all(
+            "LMS Instructor Payout Sheet Row",
+            {"parent": self.name},
+            ["instructor", "instructor_name", "total_sales", "gross_sales", "platform_commission", "net_payout", "tds_amount", "status"]
+        )
+
+        for row in rows:
+            instructor_email = getattr(row, "instructor", None) or (row.get("instructor") if isinstance(row, dict) else None)
+            if not instructor_email:
+                continue
+
+            inst_name = (
+                getattr(row, "instructor_name", None)
+                or (row.get("instructor_name") if isinstance(row, dict) else None)
+                or frappe.db.get_value("User", instructor_email, "full_name")
+                or instructor_email
+            )
+            total_sales = getattr(row, "total_sales", 0) or (row.get("total_sales", 0) if isinstance(row, dict) else 0)
+            gross_sales = getattr(row, "gross_sales", 0.0) or (row.get("gross_sales", 0.0) if isinstance(row, dict) else 0.0)
+            platform_comm = getattr(row, "platform_commission", 0.0) or (row.get("platform_commission", 0.0) if isinstance(row, dict) else 0.0)
+            net_payout = getattr(row, "net_payout", 0.0) or (row.get("net_payout", 0.0) if isinstance(row, dict) else 0.0)
+            tds_amount = getattr(row, "tds_amount", 0.0) or (row.get("tds_amount", 0.0) if isinstance(row, dict) else 0.0)
+            payout_status = getattr(row, "status", None) or (row.get("status") if isinstance(row, dict) else None) or getattr(self, "status", "Generated")
+
+            subject = _("💰 Payout Generated: {0} ({1})").format(period_str, getattr(self, "billing_cycle", "Monthly"))
+            args = {
+                "instructor_name": inst_name,
+                "payout_title": getattr(self, "name", "Payout Statement") or getattr(self, "title", "Payout Statement"),
+                "billing_period": period_str,
+                "billing_cycle": getattr(self, "billing_cycle", "Monthly"),
+                "total_sales": total_sales,
+                "gross_sales": f"{gross_sales:,.2f}" if isinstance(gross_sales, (int, float)) else str(gross_sales),
+                "platform_commission": f"{platform_comm:,.2f}" if isinstance(platform_comm, (int, float)) else str(platform_comm),
+                "net_payout": f"{net_payout:,.2f}" if isinstance(net_payout, (int, float)) else str(net_payout),
+                "tds_amount": f"{tds_amount:,.2f}" if isinstance(tds_amount, (int, float)) else str(tds_amount),
+                "currency": "INR",
+                "payout_status": payout_status,
+                "payout_link": payout_link,
+                "site_url": site_url,
+                "app_name": app_name,
+            }
+
+            try:
+                frappe.sendmail(
+                    recipients=instructor_email,
+                    subject=subject,
+                    template="instructor_payout_generated",
+                    args=args,
+                    header=[subject, "teal"],
+                    retry=3,
+                )
+            except Exception:
+                frappe.log_error(frappe.get_traceback(), "LMS: Instructor payout generated email failed")
 
 class LmsInstructorPayoutSheet(LMSInstructorPayoutSheet):
     pass

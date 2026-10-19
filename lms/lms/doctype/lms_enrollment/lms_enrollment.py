@@ -42,6 +42,8 @@ class LMSEnrollment(Document):
 	def after_insert(self):
 		"""N1: Send enrollment confirmation email to the student.
 		N2: Notify instructors of the new student enrollment."""
+		if self.member_type == "Student":
+			_update_course_enrollments(self.course, increment=True)
 		self.send_enrollment_confirmation_to_student()
 		self.notify_instructors_of_new_enrollment()
 
@@ -49,10 +51,6 @@ class LMSEnrollment(Document):
 		update_program_progress(self.member)
 		self.notify_course_completion()
 		self.notify_instructors_of_course_completion()
-
-	def after_insert(self):
-		if self.member_type == "Student":
-			_update_course_enrollments(self.course, increment=True)
 
 	def after_delete(self):
 		if self.member_type == "Student":
@@ -246,6 +244,95 @@ class LMSEnrollment(Document):
 				frappe.get_traceback(), "LMS: Paid course enrollment confirmation email failed"
 			)
 
+		LMSEnrollment.send_paid_enrollment_confirmation_to_instructor(self)
+
+	def send_paid_enrollment_confirmation_to_instructor(self):
+		"""Item 5: Notify course instructors when payment is received and paid enrollment occurs."""
+		instructors = frappe.get_all(
+			"Course Instructor",
+			{"parent": self.course, "parenttype": "LMS Course"},
+			pluck="instructor",
+		)
+		if not instructors:
+			return
+
+		outgoing = frappe.get_cached_value(
+			"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
+		)
+		if not (outgoing or frappe.conf.get("mail_login")):
+			return
+
+		course_title = frappe.db.get_value("LMS Course", self.course, "title") or self.course
+		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
+		from lms.lms.utils import get_frontend_url
+		app_name = "Stridenex-LMS"
+		site_url = get_frontend_url()
+		course_link = f"/course/{self.course}"
+
+		payment_data = None
+		if self.payment:
+			payment_data = frappe.db.get_value(
+				"LMS Payment",
+				self.payment,
+				["name", "amount", "currency", "creation"],
+				as_dict=True,
+			)
+		if not payment_data:
+			payment_data = frappe.db.get_value(
+				"LMS Payment",
+				{
+					"member": self.member,
+					"payment_for_document": self.course,
+					"payment_for_document_type": "LMS Course",
+					"payment_received": 1,
+				},
+				["name", "amount", "currency", "creation"],
+				as_dict=True,
+			)
+
+		amount = payment_data.amount if payment_data and payment_data.amount else 0.0
+		currency = payment_data.currency if payment_data and payment_data.currency else "INR"
+		enrollment_date = frappe.utils.format_date(nowdate(), "medium")
+
+		platform_rate = frappe.db.get_single_value("LMS Instructor Billing Settings", "default_commission_rate") or 20
+		try:
+			platform_rate = float(platform_rate)
+			gross = float(amount)
+			commission_val = (platform_rate / 100.0) * gross
+			estimated_earnings = f"{(gross - commission_val):,.2f}"
+		except Exception:
+			estimated_earnings = None
+
+		for instructor_email in instructors:
+			inst_name = frappe.db.get_value("User", instructor_email, "full_name") or instructor_email
+			subject = _("🎓 New Paid Enrollment in {0}: {1}").format(course_title, student_name)
+			args = {
+				"instructor_name": inst_name,
+				"student_name": student_name,
+				"student_email": self.member,
+				"course_title": course_title,
+				"course": self.course,
+				"amount": f"{amount:,.2f}" if isinstance(amount, (int, float)) else str(amount),
+				"currency": currency,
+				"commission_rate": platform_rate,
+				"estimated_earnings": estimated_earnings,
+				"enrollment_date": enrollment_date,
+				"course_link": course_link,
+				"site_url": site_url,
+				"app_name": app_name,
+			}
+			try:
+				frappe.sendmail(
+					recipients=instructor_email,
+					subject=subject,
+					template="instructor_paid_enrollment",
+					args=args,
+					header=[subject, "green"],
+					retry=3,
+				)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Instructor paid enrollment email failed")
+
 	def notify_instructors_of_new_enrollment(self):
 		"""N2 – System notification to every instructor of the course when a student enrolls."""
 		instructors = frappe.get_all(
@@ -388,6 +475,30 @@ class LMSEnrollment(Document):
 			frappe.log_error(
 				frappe.get_traceback(), "LMS: Course completion instructor notification failed"
 			)
+
+
+def validate_identity_unchanged(doc: Document, fields: tuple[str, ...]):
+	"""Eligibility and payment are checked on insert, so the fields they checked stay fixed."""
+	if doc.is_new():
+		return
+
+	stored = frappe.db.get_value(doc.doctype, doc.name, fields, as_dict=True)
+	for field in fields:
+		stored_value = stored.get(field)
+		attempted_value = doc.get(field)
+		if (attempted_value or None) != (stored_value or None):
+			_throw_identity_field_locked(
+				doc.name, _(doc.meta.get_label(field)), stored_value, attempted_value
+			)
+
+
+def _throw_identity_field_locked(row: str, field_label: str, stored_value, attempted_value):
+	frappe.throw(
+		_("{0}: {1} cannot be changed from {2} to {3} after enrollment.").format(
+			row, field_label, stored_value, attempted_value
+		),
+		frappe.CannotChangeConstantError,
+	)
 
 
 def is_admin():

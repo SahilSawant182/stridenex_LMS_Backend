@@ -236,7 +236,7 @@ def create_user(email, first_name=None, last_name=None, full_name=None, user_ima
 
 	first_name, last_name, full_name = process_user_names(first_name, last_name, full_name)
 	user_doc = create_user_document(
-		email, first_name, last_name, full_name, user_image, roles, ignore_permissions=ignore_permissions
+		email, first_name, last_name, full_name, user_image, roles, 
 	)
 	return user_doc
 

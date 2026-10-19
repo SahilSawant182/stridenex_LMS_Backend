@@ -1,0 +1,67 @@
+<!-- Item 18: Course Content Updates - Enrolled Student Notification -->
+<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+
+  <!-- Header -->
+  <div style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #3b82f6 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div style="display:inline-block; background: rgba(255,255,255,0.2); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">📚</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Course Content Updated!</h1>
+    <p style="color: rgba(255,255,255,0.85); font-size: 14px; margin: 0;">New lessons and materials are ready for you</p>
+  </div>
+
+  <!-- Body -->
+  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+
+    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ student_name }}</strong>,</p>
+
+    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+      Exciting news! Your course <strong style="color: #1e293b;">{{ course_title }}</strong> has just been updated with fresh content and new learning material.
+    </p>
+
+    <!-- Update Details Card -->
+    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #bfdbfe; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(37,99,235,0.08);">
+      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #2563eb; text-transform: uppercase; margin-bottom: 12px;">✨ What's New</div>
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Course</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700;">{{ course_title }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Update Item</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ chapter_title }}</td>
+        </tr>
+        {% if update_type %}
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Type</td>
+          <td style="padding: 8px 0; font-size: 14px; border-top: 1px solid #f1f5f9;">
+            <span style="background: #dbeafe; color: #1e40af; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px;">{{ update_type }}</span>
+          </td>
+        </tr>
+        {% endif %}
+        {% if update_description %}
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Summary</td>
+          <td style="padding: 8px 0; color: #334155; font-size: 14px; border-top: 1px solid #f1f5f9; line-height: 1.5;">{{ update_description }}</td>
+        </tr>
+        {% endif %}
+      </table>
+    </div>
+
+    <!-- CTA Button -->
+    <div style="text-align: center; margin-bottom: 24px;">
+      <a href="{{ site_url }}{{ course_link }}" style="display: inline-block; background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px;">
+        ▶ Continue Learning Now
+      </a>
+    </div>
+
+    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
+      Keep learning and exploring new concepts every week!
+    </p>
+  </div>
+
+  <!-- Footer -->
+  <div style="background: #1e3a8a; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
+    <p style="color: rgba(255,255,255,0.7); font-size: 13px; margin: 0 0 8px;">Never stop learning 🌟</p>
+    <p style="color: rgba(255,255,255,0.45); font-size: 12px; margin: 0;">{{ app_name }} &bull; <a href="{{ site_url }}" style="color: rgba(255,255,255,0.45); text-decoration: none;">{{ site_url }}</a></p>
+  </div>
+
+</div>

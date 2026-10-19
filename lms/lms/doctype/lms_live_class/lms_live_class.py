@@ -26,6 +26,7 @@ class LMSLiveClass(Document):
 	def after_insert(self):
 		self.create_calendar_event()
 		self.notify_students_of_new_live_class()
+		self.send_scheduled_email_to_students()
 
 	def notify_students_of_new_live_class(self):
 		"""N45 – In-app notification to enrolled batch students when a new live class is scheduled."""
@@ -67,7 +68,159 @@ class LMSLiveClass(Document):
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "LMS: Live class scheduled notification failed")
 
+	def send_scheduled_email_to_students(self, recipients=None):
+		"""Item 46: Send calendar-worthy email notification to enrolled students when a live class is scheduled."""
+		if not self.batch_name and not recipients:
+			return
+
+		outgoing = frappe.get_cached_value(
+			"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
+		)
+		if not (outgoing or frappe.conf.get("mail_login")):
+			return
+
+		students = recipients or frappe.get_all(
+			"LMS Batch Enrollment", {"batch": self.batch_name}, pluck="member"
+		)
+		if isinstance(students, str):
+			students = [students]
+		if not students:
+			return
+
+		batch_title = (frappe.db.get_value("LMS Batch", self.batch_name, "title") or self.batch_name) if self.batch_name else "Cohort Session"
+		from lms.lms.utils import get_frontend_url
+		site_url = get_frontend_url()
+		app_name = "Stridenex-LMS"
+		batch_link = f"/batch/{self.batch_name}" if self.batch_name else "/batches"
+		instructor_name = frappe.db.get_value("User", self.host or frappe.session.user, "full_name") or self.host
+
+		subject = _("📹 Live Class Scheduled: {0} ({1})").format(self.title, batch_title)
+		formatted_date = format_date(self.date, "medium")
+		formatted_time = format_time(self.time, "hh:mm a")
+
+		for student_email in students:
+			student_name = frappe.db.get_value("User", student_email, "full_name") or student_email
+			args = {
+				"student_name": student_name,
+				"class_title": self.title,
+				"batch_title": batch_title,
+				"batch_name": self.batch_name,
+				"date": formatted_date,
+				"time": formatted_time,
+				"duration": self.duration or 60,
+				"instructor_name": instructor_name,
+				"batch_link": batch_link,
+				"site_url": site_url,
+				"app_name": app_name,
+			}
+			try:
+				frappe.sendmail(
+					recipients=student_email,
+					subject=subject,
+					template="live_class_scheduled",
+					args=args,
+					header=[subject, "blue"],
+					retry=3,
+				)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Live class scheduled email failed")
+
+	def notify_rescheduled_or_cancelled(self, action_type="Rescheduled", old_date=None, old_time=None, reason=None, recipients=None):
+		"""Item 48: Alert enrolled students immediately via In-App Notification AND Email on reschedule or cancellation."""
+		if not self.batch_name and not recipients:
+			return
+
+		students = recipients or frappe.get_all(
+			"LMS Batch Enrollment", {"batch": self.batch_name}, pluck="member"
+		)
+		if isinstance(students, str):
+			students = [students]
+		if not students:
+			return
+
+		batch_title = frappe.db.get_value("LMS Batch", self.batch_name, "title") or self.batch_name
+		from lms.lms.utils import get_frontend_url
+		site_url = get_frontend_url()
+		app_name = "Stridenex-LMS"
+		batch_link = f"/batch/{self.batch_name}"
+		link = get_lms_route(f"batches/{self.batch_name}")
+
+		old_date_str = format_date(old_date, "medium") if old_date else ""
+		old_time_str = format_time(old_time, "hh:mm a") if old_time else ""
+		new_date_str = format_date(self.date, "medium")
+		new_time_str = format_time(self.time, "hh:mm a")
+
+		if action_type == "Cancelled":
+			subject = _("⚠️ Live Class Cancelled: {0} ({1})").format(self.title, batch_title)
+			in_app_content = _("The live class '{0}' for batch '{1}' has been cancelled.").format(self.title, batch_title)
+			header_color = "red"
+		else:
+			subject = _("🗓️ Live Class Rescheduled: {0} ({1})").format(self.title, batch_title)
+			in_app_content = _("The live class '{0}' for batch '{1}' has been rescheduled to {2} at {3}.").format(
+				self.title, batch_title, new_date_str, new_time_str
+			)
+			header_color = "orange"
+
+		# 1. In-App Notification
+		notification = frappe._dict(
+			{
+				"subject": subject,
+				"email_content": in_app_content,
+				"document_type": "LMS Live Class",
+				"document_name": self.name,
+				"from_user": frappe.session.user,
+				"type": "Alert",
+				"link": link,
+			}
+		)
+		try:
+			make_notification_logs(notification, students)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "LMS: Live class in-app reschedule/cancel alert failed")
+
+		# 2. Email Notification
+		outgoing = frappe.get_cached_value(
+			"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
+		)
+		if not (outgoing or frappe.conf.get("mail_login")):
+			return
+
+		for student_email in students:
+			student_name = frappe.db.get_value("User", student_email, "full_name") or student_email
+			args = {
+				"student_name": student_name,
+				"class_title": self.title,
+				"batch_title": batch_title,
+				"batch_name": self.batch_name,
+				"action_type": action_type,
+				"old_date": old_date_str,
+				"old_time": old_time_str,
+				"new_date": new_date_str,
+				"new_time": new_time_str,
+				"reason": reason or (_("Schedule updated by instructor.") if action_type == "Rescheduled" else _("Session cancelled by instructor.")),
+				"batch_link": batch_link,
+				"site_url": site_url,
+				"app_name": app_name,
+			}
+			try:
+				frappe.sendmail(
+					recipients=student_email,
+					subject=subject,
+					template="live_class_rescheduled_or_cancelled",
+					args=args,
+					header=[subject, header_color],
+					retry=3,
+				)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Live class email reschedule/cancel alert failed")
+
 	def on_update(self):
+		if self.has_value_changed("date") or self.has_value_changed("time"):
+			doc_before = self.get_doc_before_save()
+			old_d = doc_before.date if doc_before else None
+			old_t = doc_before.time if doc_before else None
+			self.notify_rescheduled_or_cancelled(action_type="Rescheduled", old_date=old_d, old_time=old_t)
+
 		if not self.event:
 			return
 
@@ -80,6 +233,9 @@ class LMSLiveClass(Document):
 			return
 
 		self._update_linked_event()
+
+	def on_trash(self):
+		self.notify_rescheduled_or_cancelled(action_type="Cancelled")
 
 	def after_delete(self):
 		# The event is private, so only its creator may delete it directly. Whoever may
