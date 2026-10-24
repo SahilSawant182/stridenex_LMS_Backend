@@ -51,6 +51,27 @@ def send_instructor_commission_tier_change_email(
         "app_name": app_name,
     }
 
+    # 1. In-App System Notification
+    from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
+    tier_notif = frappe._dict(
+        {
+            "subject": subject,
+            "email_content": _("Congratulations! Your commission tier has been updated to {0} with an instructor revenue share of {1}%.").format(
+                tier_label, inst_share_val
+            ),
+            "document_type": "User",
+            "document_name": instructor,
+            "from_user": frappe.session.user if frappe.session.user != "Guest" else "Administrator",
+            "type": "Alert",
+            "link": dashboard_link,
+        }
+    )
+    try:
+        make_notification_logs(tier_notif, [instructor])
+    except Exception:
+        frappe.log_error(frappe.get_traceback(), "LMS: Instructor tier change in-app alert failed")
+
+    # 2. Email Notification
     try:
         frappe.sendmail(
             recipients=instructor,
@@ -59,6 +80,7 @@ def send_instructor_commission_tier_change_email(
             args=args,
             header=[subject, "purple"],
             retry=3,
+            now=True,
         )
     except Exception:
         frappe.log_error(frappe.get_traceback(), "LMS: Instructor commission tier change email failed")

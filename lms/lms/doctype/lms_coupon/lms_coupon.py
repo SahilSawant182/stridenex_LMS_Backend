@@ -5,6 +5,13 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, nowdate
+import frappe
+import random
+import string
+
+from frappe import _
+from frappe.utils import cint
+
 
 
 class LMSCoupon(Document):
@@ -199,14 +206,35 @@ def coupon_response(doc):
         "modified": doc.modified,
     }
 
+def generate_coupon_code(length=10):
+    """Generate a unique alphanumeric coupon code."""
 
+    characters = string.ascii_uppercase + string.digits
+
+    for _ in range(10):
+        code = ''.join(
+            random.choices(characters, k=length)
+        )
+
+        if not frappe.db.exists(COUPON_DOCTYPE, {"code": code}):
+            return code
+
+        
 @frappe.whitelist(methods=["POST"])
 def create_lms_coupon(**kwargs):
-    """Create a new LMS Coupon."""
+    
 
     data = coupon_request_data()
     data.update(kwargs)
 
+    # Remove Frappe request parameters
+    data.pop("cmd", None)
+
+    # The system generates the coupon code
+    data.pop("code", None)
+    data["code"] = generate_coupon_code()
+
+    # Validate supported fields
     unknown = set(data) - COUPON_FIELDS
 
     if unknown:
@@ -221,6 +249,7 @@ def create_lms_coupon(**kwargs):
     if items is not None:
         data["applicable_items"] = parse_coupon_items(items)
 
+    # Validate after generating the coupon code
     validate_coupon_data(data, creating=True)
 
     doc = frappe.get_doc({
@@ -250,7 +279,6 @@ def create_lms_coupon(**kwargs):
         "message": "Coupon created successfully.",
         "data": coupon_response(doc),
     }
-
 
 @frappe.whitelist(methods=["GET"])
 def get_lms_coupon(name):

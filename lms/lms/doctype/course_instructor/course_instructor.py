@@ -93,6 +93,7 @@ def notify_instructor_assigned(instructor, parenttype, parent, assigned_by=None)
 			args=args,
 			header=[subject, "dark"],
 			retry=3,
+			now=True,
 		)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "LMS: Instructor assignment email alert failed")

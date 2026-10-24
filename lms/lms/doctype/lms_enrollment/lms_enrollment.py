@@ -45,6 +45,7 @@ class LMSEnrollment(Document):
 		if self.member_type == "Student":
 			_update_course_enrollments(self.course, increment=True)
 		self.send_enrollment_confirmation_to_student()
+		self.notify_student_of_enrollment()
 		self.notify_instructors_of_new_enrollment()
 
 	def on_update(self):
@@ -165,6 +166,7 @@ class LMSEnrollment(Document):
 				args=args,
 				header=[subject, "green"],
 				retry=3,
+				now=True,
 			)
 		except Exception:
 			frappe.log_error(
@@ -238,6 +240,7 @@ class LMSEnrollment(Document):
 				args=args,
 				header=[subject, "green"],
 				retry=3,
+				now=True,
 			)
 		except Exception:
 			frappe.log_error(
@@ -329,6 +332,7 @@ class LMSEnrollment(Document):
 					args=args,
 					header=[subject, "green"],
 					retry=3,
+					now=True,
 				)
 			except Exception:
 				frappe.log_error(frappe.get_traceback(), "LMS: Instructor paid enrollment email failed")
@@ -375,6 +379,41 @@ class LMSEnrollment(Document):
 		except Exception:
 			frappe.log_error(
 				frappe.get_traceback(), "LMS: Instructor enrollment notification failed"
+			)
+
+	def notify_student_of_enrollment(self):
+		"""In-app system notification to student confirming enrollment in the course."""
+		if self.enrollment_from_batch:
+			return
+
+		course_title = frappe.db.get_value("LMS Course", self.course, "title") or self.course
+		instructors = frappe.get_all(
+			"Course Instructor",
+			{"parent": self.course, "parenttype": "LMS Course"},
+			pluck="instructor",
+		)
+		sender = instructors[0] if (instructors and instructors[0] != self.member) else "Administrator"
+		from lms.lms.utils import get_lms_route
+		link = get_lms_route(f"courses/{self.course}")
+
+		notification = frappe._dict(
+			{
+				"subject": _("🎓 You are enrolled in {0}!").format(frappe.bold(course_title)),
+				"email_content": _(
+					"Welcome to '{0}'! You are now enrolled and can start learning right away."
+				).format(course_title),
+				"document_type": "LMS Enrollment",
+				"document_name": self.name,
+				"from_user": sender,
+				"type": "Alert",
+				"link": link,
+			}
+		)
+		try:
+			make_notification_logs(notification, [self.member])
+		except Exception:
+			frappe.log_error(
+				frappe.get_traceback(), "LMS: Student enrollment in-app notification failed"
 			)
 
 	def notify_course_completion(self):
@@ -691,6 +730,7 @@ def send_inactivity_reminders(target_days=None, member=None, course=None):
 				args=args,
 				header=[subject, header_color],
 				retry=3,
+				now=True,
 			)
 			sent_emails.append({
 				"member": enr.member,

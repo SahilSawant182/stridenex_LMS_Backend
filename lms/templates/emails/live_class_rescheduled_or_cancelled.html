@@ -3,36 +3,54 @@
 
   {% if action_type == "Cancelled" %}
   <!-- Cancelled Header -->
-  <div style="background: linear-gradient(135deg, #991b1b 0%, #dc2626 50%, #ef4444 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
-    <div style="display:inline-block; background: rgba(255,255,255,0.2); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">⚠️</div>
-    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Live Class Cancelled</h1>
-    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Important update regarding your scheduled session</p>
+  <div
+    style="background: linear-gradient(135deg, #991b1b 0%, #dc2626 50%, #ef4444 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div
+      style="display:inline-block; background: rgba(255,255,255,0.2); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">
+      ⚠️</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Live Class
+      Cancelled</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Important update regarding your scheduled
+      session</p>
   </div>
   {% else %}
   <!-- Rescheduled Header -->
-  <div style="background: linear-gradient(135deg, #c2410c 0%, #ea580c 50%, #f97316 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
-    <div style="display:inline-block; background: rgba(255,255,255,0.2); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">🗓️</div>
-    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Live Class Rescheduled</h1>
-    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Your live session has been moved to a new time</p>
+  <div
+    style="background: linear-gradient(135deg, #c2410c 0%, #ea580c 50%, #f97316 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div
+      style="display:inline-block; background: rgba(255,255,255,0.2); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">
+      🗓️</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Live Class
+      Rescheduled</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Your live session has been moved to a new time
+    </p>
   </div>
   {% endif %}
 
   <!-- Body -->
-  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+  <div
+    style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
 
     <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ student_name }}</strong>,</p>
 
     <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
       {% if action_type == "Cancelled" %}
-      Please note that the upcoming live class <strong style="color: #1e293b;">{{ class_title }}</strong> in batch <strong style="color: #1e293b;">{{ batch_title }}</strong> has been <strong style="color: #dc2626;">cancelled</strong>.
+      Please note that the upcoming live class <strong style="color: #1e293b;">{{ class_title }}</strong> in batch
+      <strong style="color: #1e293b;">{{ batch_title }}</strong> has been <strong
+        style="color: #dc2626;">cancelled</strong>.
       {% else %}
-      Please note that the schedule for the live class <strong style="color: #1e293b;">{{ class_title }}</strong> in batch <strong style="color: #1e293b;">{{ batch_title }}</strong> has been <strong style="color: #ea580c;">rescheduled</strong>.
+      Please note that the schedule for the live class <strong style="color: #1e293b;">{{ class_title }}</strong> in
+      batch <strong style="color: #1e293b;">{{ batch_title }}</strong> has been <strong
+        style="color: #ea580c;">rescheduled</strong>.
       {% endif %}
     </p>
 
     <!-- Details Card -->
-    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
-      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #64748b; text-transform: uppercase; margin-bottom: 12px;">📋 Schedule Details</div>
+    <div
+      style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
+      <div
+        style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #64748b; text-transform: uppercase; margin-bottom: 12px;">
+        📋 Schedule Details</div>
       <table style="width: 100%; border-collapse: collapse;">
         <tr>
           <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Class Title</td>
@@ -40,18 +58,23 @@
         </tr>
         <tr>
           <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Batch</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ batch_title }}</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">
+            {{ batch_title }}</td>
         </tr>
         {% if old_date or old_time %}
         <tr>
           <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Original Time</td>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; text-decoration: line-through; border-top: 1px solid #f1f5f9;">{{ old_date }} at {{ old_time }}</td>
+          <td
+            style="padding: 8px 0; color: #64748b; font-size: 14px; text-decoration: line-through; border-top: 1px solid #f1f5f9;">
+            {{ old_date }} at {{ old_time }}</td>
         </tr>
         {% endif %}
         {% if action_type != "Cancelled" and (new_date or new_time) %}
         <tr>
-          <td style="padding: 8px 0; color: #ea580c; font-size: 14px; font-weight: 700; border-top: 1px solid #f1f5f9;">New Schedule</td>
-          <td style="padding: 8px 0; color: #ea580c; font-size: 15px; font-weight: 800; border-top: 1px solid #f1f5f9;">{{ new_date }} at {{ new_time }}</td>
+          <td style="padding: 8px 0; color: #ea580c; font-size: 14px; font-weight: 700; border-top: 1px solid #f1f5f9;">
+            New Schedule</td>
+          <td style="padding: 8px 0; color: #ea580c; font-size: 15px; font-weight: 800; border-top: 1px solid #f1f5f9;">
+            {{ new_date }} at {{ new_time }}</td>
         </tr>
         {% endif %}
         {% if reason %}
@@ -66,11 +89,13 @@
     <!-- CTA Button -->
     <div style="text-align: center; margin-bottom: 24px;">
       {% if action_type == 'Cancelled' %}
-      <a href="{{ site_url }}{{ batch_link }}" style="display: inline-block; background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px;">
+      <a href="{{ site_url }}{{ batch_link }}"
+        style="display: inline-block; background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px;">
         🗓️ View Updated Batch Timetable
       </a>
       {% else %}
-      <a href="{{ site_url }}{{ batch_link }}" style="display: inline-block; background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px;">
+      <a href="{{ site_url }}{{ batch_link }}"
+        style="display: inline-block; background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px;">
         🗓️ View Updated Batch Timetable
       </a>
       {% endif %}
@@ -84,11 +109,12 @@
   <!-- Footer -->
   {% if action_type == 'Cancelled' %}
   <div style="background: #7f1d1d; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
-  {% else %}
-  <div style="background: #7c2d12; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
-  {% endif %}
-    <p style="color: rgba(255,255,255,0.7); font-size: 13px; margin: 0 0 8px;">Staying updated together 🌟</p>
-    <p style="color: rgba(255,255,255,0.45); font-size: 12px; margin: 0;">{{ app_name }} &bull; <a href="{{ site_url }}" style="color: rgba(255,255,255,0.45); text-decoration: none;">{{ site_url }}</a></p>
-  </div>
+    {% else %}
+    <div style="background: #7c2d12; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
+      {% endif %}
+      <p style="color: rgba(255,255,255,0.7); font-size: 13px; margin: 0 0 8px;">Staying updated together 🌟</p>
+      <p style="color: rgba(255,255,255,0.45); font-size: 12px; margin: 0;">{{ app_name }} &bull; <a
+          href="{{ site_url }}" style="color: rgba(255,255,255,0.45); text-decoration: none;">{{ site_url }}</a></p>
+    </div>
 
-</div>
+  </div>

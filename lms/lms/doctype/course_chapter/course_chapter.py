@@ -52,11 +52,33 @@ def notify_course_content_update(course, chapter_title, update_type="New Chapter
 		return
 
 	course_title = frappe.db.get_value("LMS Course", course, "title") or course
-	from lms.lms.utils import get_frontend_url
+	from lms.lms.utils import get_frontend_url, get_lms_route
+	from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
 	app_name = "Stridenex-LMS"
 	site_url = get_frontend_url()
 	course_link = f"/course/{course}"
 	subject = _("🚀 New content added to {0}: {1}").format(course_title, chapter_title)
+
+	# 1. In-App System Notification
+	in_app_notif = frappe._dict(
+		{
+			"subject": _("🚀 New content added to {0}: {1}").format(
+				frappe.bold(course_title), frappe.bold(chapter_title)
+			),
+			"email_content": update_description or _("New material has been published in your course '{0}'. Continue your learning journey!").format(course_title),
+			"document_type": "LMS Course",
+			"document_name": course,
+			"from_user": frappe.session.user if frappe.session.user != "Guest" else "Administrator",
+			"type": "Alert",
+			"link": get_lms_route(f"courses/{course}"),
+		}
+	)
+	try:
+		make_notification_logs(in_app_notif, students)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "LMS: Course content update in-app notification failed")
+
+	# 2. Email Notification
 
 	for student_email in students:
 		student_name = frappe.db.get_value("User", student_email, "full_name") or student_email
@@ -79,6 +101,7 @@ def notify_course_content_update(course, chapter_title, update_type="New Chapter
 				args=args,
 				header=[subject, "blue"],
 				retry=3,
+				now=True,
 			)
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "LMS: Course content update email failed")

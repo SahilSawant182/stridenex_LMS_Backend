@@ -82,6 +82,7 @@ class LMSBadgeAssignment(Document):
 				args=args,
 				header=[subject, "green"],
 				retry=3,
+				now=True,
 			)
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "LMS: Badge award email failed")
@@ -229,6 +230,7 @@ def get_badge_assignment_list(
     issued_on=None,
     limit_start=0,
     limit_page_length=20,
+    user=None
 ):
     """List badge assignments with optional filters."""
 

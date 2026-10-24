@@ -240,6 +240,11 @@ def get_badge(title):
     }
 
 
+
+import frappe
+from frappe.utils import cint
+
+
 @frappe.whitelist(methods=["GET"])
 def get_badge_list(
     txt=None,
@@ -248,58 +253,72 @@ def get_badge_list(
     reference_doctype=None,
     limit_start=0,
     limit_page_length=20,
+    user=None,
 ):
     """Get a permission-filtered list of LMS Badges."""
 
-    filters = {}
+    try:
+        doctype = "LMS Badge"
+        filters = {}
 
-    if enabled is not None:
-        filters["enabled"] = cint(enabled)
+        # Filter by event
+        if event:
+            filters["event"] = event
 
-    if event:
-        filters["event"] = event
+        if user:
+            filters["owner"] = user
+        # Filter by enabled status (0 or 1)
+        if enabled is not None:
+            filters["enabled"] = cint(enabled)
 
-    if reference_doctype:
-        filters["reference_doctype"] = reference_doctype
+        # Filter by reference DocType
+        if reference_doctype:
+            filters["reference_doctype"] = reference_doctype
 
-    limit_start = max(cint(limit_start), 0)
-    limit_page_length = min(max(cint(limit_page_length), 1), 100)
+        # Pagination
+        limit_start = max(cint(limit_start), 0)
+        limit_page_length = min(max(cint(limit_page_length), 1), 100)
 
-    or_filters = None
+        # Search by title or description
+        or_filters = None
 
-    if txt:
-        or_filters = [
-            ["LMS Badge", "title", "like", f"%{txt}%"],
-            ["LMS Badge", "description", "like", f"%{txt}%"],
-        ]
+        if txt:
+            or_filters = [
+                [doctype, "title", "like", f"%{txt}%"],
+                [doctype, "description", "like", f"%{txt}%"],
+            ]
 
-    badges = frappe.get_list(
-        DOCTYPE,
-        filters=filters,
-        or_filters=or_filters,
-        fields=[
-            "name",
-            "title",
-            "enabled",
-            "description",
-            "reference_doctype",
-            "event",
-            "image",
-            "grant_only_once",
-            "user_field",
-            "field_to_check",
-            "condition",
-        ],
-        order_by="creation desc",
-        start=limit_start,
-        page_length=limit_page_length,
-    )
+        # Fetch badges with permission checks
+        badges = frappe.get_list(
+            doctype,
+            filters=filters,
+            or_filters=or_filters,
+            fields=[
+                "*"
+            ],
+            order_by="creation desc",
+            start=limit_start,
+            page_length=limit_page_length,
+        )
 
-    return {
-        "success": True,
-        "count": len(badges),
-        "data": badges,
-    }
+        return {
+            "success": True,
+            "count": len(badges),
+            "data": badges,
+        }
+
+    except Exception:
+        frappe.log_error(
+            title="Get LMS Badge List Error",
+            message=frappe.get_traceback(),
+        )
+
+        frappe.local.response["http_status_code"] = 500
+
+        return {
+            "success": False,
+            "message": "Failed to fetch badge list.",
+        }
 
 
 @frappe.whitelist(methods=["PUT", "PATCH", "POST"])

@@ -1,19 +1,178 @@
-<!-- N68: Welcome Email for New Students -->
+<!-- N68: Welcome Email for New Students and Instructors -->
 <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
 
+  {% if is_instructor %}
+  <!-- ================= INSTRUCTOR WELCOME ================= -->
   <!-- Header with gradient -->
-  <div style="background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 40%, #0d3b6e 70%, #1565c0 100%); border-radius: 16px 16px 0 0; padding: 48px 36px 40px; text-align: center; position: relative; overflow: hidden;">
+  <div
+    style="background: linear-gradient(135deg, #0f0f23 0%, #1e1b4b 40%, #312e81 70%, #4f46e5 100%); border-radius: 16px 16px 0 0; padding: 48px 36px 40px; text-align: center; position: relative; overflow: hidden;">
     <!-- Decorative circles -->
-    <div style="position: absolute; top: -30px; right: -30px; width: 120px; height: 120px; background: rgba(255,255,255,0.05); border-radius: 50%;"></div>
-    <div style="position: absolute; bottom: -20px; left: -20px; width: 80px; height: 80px; background: rgba(255,255,255,0.04); border-radius: 50%;"></div>
+    <div
+      style="position: absolute; top: -30px; right: -30px; width: 120px; height: 120px; background: rgba(255,255,255,0.06); border-radius: 50%;">
+    </div>
+    <div
+      style="position: absolute; bottom: -20px; left: -20px; width: 80px; height: 80px; background: rgba(255,255,255,0.04); border-radius: 50%;">
+    </div>
 
-    <div style="display:inline-block; background: linear-gradient(135deg, #f59e0b, #fbbf24); border-radius: 50%; width: 80px; height: 80px; line-height: 80px; font-size: 40px; margin-bottom: 20px; box-shadow: 0 8px 32px rgba(245,158,11,0.4);">🌟</div>
-    <h1 style="color: #ffffff; font-size: 28px; font-weight: 800; margin: 0 0 8px; letter-spacing: -0.5px;">Welcome to {{ app_name }}!</h1>
+    <div
+      style="display:inline-block; background: linear-gradient(135deg, #6366f1, #8b5cf6); border-radius: 50%; width: 80px; height: 80px; line-height: 80px; font-size: 40px; margin-bottom: 20px; box-shadow: 0 8px 32px rgba(99,102,241,0.4);">
+      👨‍🏫</div>
+    <h1 style="color: #ffffff; font-size: 26px; font-weight: 800; margin: 0 0 8px; letter-spacing: -0.5px;">Welcome to the {{ app_name }} Teaching Team!</h1>
+    <p style="color: rgba(255,255,255,0.85); font-size: 15px; margin: 0;">Inspire learners and share your expertise with the world</p>
+  </div>
+
+  <!-- Body -->
+  <div
+    style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+
+    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ instructor_name or student_name }}</strong> 👋,</p>
+
+    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 28px;">
+      We're thrilled to welcome you as an instructor at <strong style="color: #4f46e5;">{{ app_name }}</strong>!
+      Your instructor account is active and ready. Whether you're publishing your first course, launching an interactive batch, or hosting live sessions, our platform gives you all the tools to teach, engage, and earn.
+    </p>
+
+    <!-- Account Info Card -->
+    <div
+      style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
+      <div
+        style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #4f46e5; text-transform: uppercase; margin-bottom: 12px;">
+        👤 Instructor Account Details</div>
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Name</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600;">{{ instructor_name or student_name }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Email</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; border-top: 1px solid #f1f5f9;">{{ student_email }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Role</td>
+          <td style="padding: 8px 0; color: #4f46e5; font-size: 14px; font-weight: 700; border-top: 1px solid #f1f5f9;">Instructor</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Joined</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ join_date }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Portal</td>
+          <td style="padding: 8px 0; border-top: 1px solid #f1f5f9;">
+            <a href="{{ instructor_portal_link or site_url + '/instructor' }}"
+              style="color: #4f46e5; font-size: 14px; text-decoration: none; font-weight: 600;">Instructor Portal &rarr;</a>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Quick Start Steps -->
+    <div
+      style="background: linear-gradient(135deg, #eef2ff 0%, #faf5ff 100%); border-radius: 12px; padding: 20px 24px; margin-bottom: 28px; border-left: 4px solid #4f46e5;">
+      <div style="font-size: 14px; font-weight: 700; color: #4338ca; margin-bottom: 16px;">🚀 Quick Start Guide for Instructors</div>
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="width: 36px; vertical-align: top; padding-bottom: 16px;">
+            <span
+              style="display:inline-block; background: #4f46e5; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center;">1</span>
+          </td>
+          <td style="padding-bottom: 16px; vertical-align: top; padding-left: 12px;">
+            <strong style="color: #1e293b; font-size: 14px;">Open your Instructor Dashboard</strong><br>
+            <span style="color: #64748b; font-size: 13px;">Manage all your courses, scheduled batches, and student evaluations from one place.</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="width: 36px; vertical-align: top; padding-bottom: 16px; border-top: 1px solid #e0e7ff;">
+            <span
+              style="display:inline-block; background: #4f46e5; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center; margin-top: 12px;">2</span>
+          </td>
+          <td
+            style="padding-bottom: 16px; vertical-align: top; padding-left: 12px; border-top: 1px solid #e0e7ff; padding-top: 12px;">
+            <strong style="color: #1e293b; font-size: 14px;">Build & publish course content</strong><br>
+            <span style="color: #64748b; font-size: 13px;">Create engaging chapters, upload video lessons, author quizzes, and create assignments.</span>
+          </td>
+        </tr>
+        <tr>
+          <td style="width: 36px; vertical-align: top; border-top: 1px solid #e0e7ff;">
+            <span
+              style="display:inline-block; background: #4f46e5; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center; margin-top: 12px;">3</span>
+          </td>
+          <td style="vertical-align: top; padding-left: 12px; border-top: 1px solid #e0e7ff; padding-top: 12px;">
+            <strong style="color: #1e293b; font-size: 14px;">Engage learners & track earnings</strong><br>
+            <span style="color: #64748b; font-size: 13px;">Host live interactive sessions, evaluate submissions, answer discussions, and track commission payouts.</span>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Primary CTA -->
+    <div style="text-align: center; margin-bottom: 16px;">
+      <a href="{{ instructor_portal_link or site_url + '/instructor' }}"
+        style="display: inline-block; background: linear-gradient(135deg, #0f0f23 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 40px; border-radius: 10px; letter-spacing: 0.3px; box-shadow: 0 4px 16px rgba(79,70,229,0.35);">
+        👨‍🏫 Go to Instructor Dashboard
+      </a>
+    </div>
+
+    <!-- Set Password Link if applicable -->
+    {% if set_password_link %}
+    <div
+      style="background: #fef9c3; border-radius: 10px; padding: 14px 20px; margin-top: 16px; border: 1px solid #fde047; text-align: center;">
+      <p style="color: #713f12; font-size: 14px; margin: 0 0 10px; font-weight: 600;">🔐 Set Your Password to Login</p>
+      <a href="{{ set_password_link }}"
+        style="display: inline-block; background: #f59e0b; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 10px 24px; border-radius: 8px;">Set
+        Password</a>
+    </div>
+    {% endif %}
+
+  </div>
+
+  <!-- Features Strip -->
+  <div
+    style="background: #ffffff; padding: 20px 36px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; border-top: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9;">
+    <table style="width: 100%; border-collapse: collapse; text-align: center;">
+      <tr>
+        <td style="padding: 8px; color: #475569; font-size: 13px;">🛠️<br><strong style="color: #1e293b;">Course Builder</strong></td>
+        <td style="padding: 8px; color: #475569; font-size: 13px;">👥<br><strong style="color: #1e293b;">Live Batches</strong></td>
+        <td style="padding: 8px; color: #475569; font-size: 13px;">📝<br><strong style="color: #1e293b;">Grading & Evals</strong></td>
+        <td style="padding: 8px; color: #475569; font-size: 13px;">💰<br><strong style="color: #1e293b;">Payouts & Tier</strong></td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- Footer -->
+  <div
+    style="background: linear-gradient(135deg, #0f0f23 0%, #1e1b4b 100%); border-radius: 0 0 16px 16px; padding: 28px 36px; text-align: center;">
+    <p style="color: rgba(255,255,255,0.85); font-size: 14px; font-weight: 600; margin: 0 0 8px;">We're thrilled to partner with you on your teaching journey! 🎉</p>
+    <p style="color: rgba(255,255,255,0.5); font-size: 12px; margin: 0 0 12px;">{{ app_name }} &bull; <a
+        href="{{ site_url }}" style="color: rgba(255,255,255,0.5); text-decoration: none;">{{ site_url }}</a></p>
+    <p style="color: rgba(255,255,255,0.3); font-size: 11px; margin: 0;">
+      You received this email because an instructor account was created for you at {{ app_name }}.
+    </p>
+  </div>
+
+  {% else %}
+  <!-- ================= STUDENT WELCOME ================= -->
+  <!-- Header with gradient -->
+  <div
+    style="background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 40%, #0d3b6e 70%, #1565c0 100%); border-radius: 16px 16px 0 0; padding: 48px 36px 40px; text-align: center; position: relative; overflow: hidden;">
+    <!-- Decorative circles -->
+    <div
+      style="position: absolute; top: -30px; right: -30px; width: 120px; height: 120px; background: rgba(255,255,255,0.05); border-radius: 50%;">
+    </div>
+    <div
+      style="position: absolute; bottom: -20px; left: -20px; width: 80px; height: 80px; background: rgba(255,255,255,0.04); border-radius: 50%;">
+    </div>
+
+    <div
+      style="display:inline-block; background: linear-gradient(135deg, #f59e0b, #fbbf24); border-radius: 50%; width: 80px; height: 80px; line-height: 80px; font-size: 40px; margin-bottom: 20px; box-shadow: 0 8px 32px rgba(245,158,11,0.4);">
+      🌟</div>
+    <h1 style="color: #ffffff; font-size: 28px; font-weight: 800; margin: 0 0 8px; letter-spacing: -0.5px;">Welcome to
+      {{ app_name }}!</h1>
     <p style="color: rgba(255,255,255,0.75); font-size: 15px; margin: 0;">Your learning adventure starts here</p>
   </div>
 
   <!-- Body -->
-  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+  <div
+    style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
 
     <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ student_name }}</strong> 👋,</p>
 
@@ -23,8 +182,11 @@
     </p>
 
     <!-- Account Info Card -->
-    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
-      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #1565c0; text-transform: uppercase; margin-bottom: 12px;">👤 Your Account</div>
+    <div
+      style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
+      <div
+        style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #1565c0; text-transform: uppercase; margin-bottom: 12px;">
+        👤 Your Student Account</div>
       <table style="width: 100%; border-collapse: collapse;">
         <tr>
           <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Name</td>
@@ -32,28 +194,38 @@
         </tr>
         <tr>
           <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Email</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; border-top: 1px solid #f1f5f9;">{{ student_email }}</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; border-top: 1px solid #f1f5f9;">{{ student_email
+            }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Role</td>
+          <td style="padding: 8px 0; color: #1565c0; font-size: 14px; font-weight: 700; border-top: 1px solid #f1f5f9;">Student</td>
         </tr>
         <tr>
           <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Joined</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ join_date }}</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">
+            {{ join_date }}</td>
         </tr>
         <tr>
           <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Platform</td>
           <td style="padding: 8px 0; border-top: 1px solid #f1f5f9;">
-            <a href="{{ site_url }}" style="color: #1565c0; font-size: 14px; text-decoration: none; font-weight: 600;">{{ site_url }}</a>
+            <a href="{{ site_url }}"
+              style="color: #1565c0; font-size: 14px; text-decoration: none; font-weight: 600;">{{ site_url }}</a>
           </td>
         </tr>
       </table>
     </div>
 
     <!-- Quick Start Steps -->
-    <div style="background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%); border-radius: 12px; padding: 20px 24px; margin-bottom: 28px; border-left: 4px solid #1565c0;">
-      <div style="font-size: 14px; font-weight: 700; color: #1d4ed8; margin-bottom: 16px;">🚀 Get Started in 3 Easy Steps</div>
+    <div
+      style="background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%); border-radius: 12px; padding: 20px 24px; margin-bottom: 28px; border-left: 4px solid #1565c0;">
+      <div style="font-size: 14px; font-weight: 700; color: #1d4ed8; margin-bottom: 16px;">🚀 Get Started in 3 Easy
+        Steps</div>
       <table style="width: 100%; border-collapse: collapse;">
         <tr>
           <td style="width: 36px; vertical-align: top; padding-bottom: 16px;">
-            <span style="display:inline-block; background: #1565c0; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center;">1</span>
+            <span
+              style="display:inline-block; background: #1565c0; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center;">1</span>
           </td>
           <td style="padding-bottom: 16px; vertical-align: top; padding-left: 12px;">
             <strong style="color: #1e293b; font-size: 14px;">Browse our course catalog</strong><br>
@@ -62,20 +234,25 @@
         </tr>
         <tr>
           <td style="width: 36px; vertical-align: top; padding-bottom: 16px; border-top: 1px solid #e0f2fe;">
-            <span style="display:inline-block; background: #1565c0; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center; margin-top: 12px;">2</span>
+            <span
+              style="display:inline-block; background: #1565c0; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center; margin-top: 12px;">2</span>
           </td>
-          <td style="padding-bottom: 16px; vertical-align: top; padding-left: 12px; border-top: 1px solid #e0f2fe; padding-top: 12px;">
+          <td
+            style="padding-bottom: 16px; vertical-align: top; padding-left: 12px; border-top: 1px solid #e0f2fe; padding-top: 12px;">
             <strong style="color: #1e293b; font-size: 14px;">Enroll and start learning</strong><br>
-            <span style="color: #64748b; font-size: 13px;">Learn at your own pace with video lessons and exercises</span>
+            <span style="color: #64748b; font-size: 13px;">Learn at your own pace with video lessons and
+              exercises</span>
           </td>
         </tr>
         <tr>
           <td style="width: 36px; vertical-align: top; border-top: 1px solid #e0f2fe;">
-            <span style="display:inline-block; background: #1565c0; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center; margin-top: 12px;">3</span>
+            <span
+              style="display:inline-block; background: #1565c0; color: #fff; font-size: 13px; font-weight: 800; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center; margin-top: 12px;">3</span>
           </td>
           <td style="vertical-align: top; padding-left: 12px; border-top: 1px solid #e0f2fe; padding-top: 12px;">
             <strong style="color: #1e293b; font-size: 14px;">Earn your certificate</strong><br>
-            <span style="color: #64748b; font-size: 13px;">Complete courses to earn verified certificates of achievement</span>
+            <span style="color: #64748b; font-size: 13px;">Complete courses to earn verified certificates of
+              achievement</span>
           </td>
         </tr>
       </table>
@@ -83,40 +260,53 @@
 
     <!-- Primary CTA -->
     <div style="text-align: center; margin-bottom: 16px;">
-      <a href="{{ explore_courses_link or site_url + '/courses' }}" style="display: inline-block; background: linear-gradient(135deg, #0f0f23 0%, #1565c0 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 40px; border-radius: 10px; letter-spacing: 0.3px; box-shadow: 0 4px 16px rgba(21,101,192,0.3);">
+      <a href="{{ explore_courses_link or site_url + '/courses' }}"
+        style="display: inline-block; background: linear-gradient(135deg, #0f0f23 0%, #1565c0 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 40px; border-radius: 10px; letter-spacing: 0.3px; box-shadow: 0 4px 16px rgba(21,101,192,0.3);">
         🎓 Explore Courses
       </a>
     </div>
 
     <!-- Set Password Link if applicable -->
     {% if set_password_link %}
-    <div style="background: #fef9c3; border-radius: 10px; padding: 14px 20px; margin-top: 16px; border: 1px solid #fde047; text-align: center;">
+    <div
+      style="background: #fef9c3; border-radius: 10px; padding: 14px 20px; margin-top: 16px; border: 1px solid #fde047; text-align: center;">
       <p style="color: #713f12; font-size: 14px; margin: 0 0 10px; font-weight: 600;">🔐 Set Your Password to Login</p>
-      <a href="{{ set_password_link }}" style="display: inline-block; background: #f59e0b; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 10px 24px; border-radius: 8px;">Set Password</a>
+      <a href="{{ set_password_link }}"
+        style="display: inline-block; background: #f59e0b; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 10px 24px; border-radius: 8px;">Set
+        Password</a>
     </div>
     {% endif %}
 
   </div>
 
   <!-- Features Strip -->
-  <div style="background: #ffffff; padding: 20px 36px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; border-top: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9;">
+  <div
+    style="background: #ffffff; padding: 20px 36px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; border-top: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9;">
     <table style="width: 100%; border-collapse: collapse; text-align: center;">
       <tr>
-        <td style="padding: 8px; color: #475569; font-size: 13px;">📚<br><strong style="color: #1e293b;">Expert Courses</strong></td>
-        <td style="padding: 8px; color: #475569; font-size: 13px;">🏅<br><strong style="color: #1e293b;">Certificates</strong></td>
-        <td style="padding: 8px; color: #475569; font-size: 13px;">💬<br><strong style="color: #1e293b;">Community</strong></td>
-        <td style="padding: 8px; color: #475569; font-size: 13px;">🎯<br><strong style="color: #1e293b;">Track Progress</strong></td>
+        <td style="padding: 8px; color: #475569; font-size: 13px;">📚<br><strong style="color: #1e293b;">Expert
+            Courses</strong></td>
+        <td style="padding: 8px; color: #475569; font-size: 13px;">🏅<br><strong
+            style="color: #1e293b;">Certificates</strong></td>
+        <td style="padding: 8px; color: #475569; font-size: 13px;">💬<br><strong
+            style="color: #1e293b;">Community</strong></td>
+        <td style="padding: 8px; color: #475569; font-size: 13px;">🎯<br><strong style="color: #1e293b;">Track
+            Progress</strong></td>
       </tr>
     </table>
   </div>
 
   <!-- Footer -->
-  <div style="background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 100%); border-radius: 0 0 16px 16px; padding: 28px 36px; text-align: center;">
-    <p style="color: rgba(255,255,255,0.8); font-size: 14px; font-weight: 600; margin: 0 0 8px;">Welcome to the Stridenex-LMS family! 🎉</p>
-    <p style="color: rgba(255,255,255,0.5); font-size: 12px; margin: 0 0 12px;">Stridenex-LMS &bull; <a href="{{ site_url }}" style="color: rgba(255,255,255,0.5); text-decoration: none;">{{ site_url }}</a></p>
+  <div
+    style="background: linear-gradient(135deg, #0f0f23 0%, #1a1a3e 100%); border-radius: 0 0 16px 16px; padding: 28px 36px; text-align: center;">
+    <p style="color: rgba(255,255,255,0.8); font-size: 14px; font-weight: 600; margin: 0 0 8px;">Welcome to the
+      {{ app_name }} family! 🎉</p>
+    <p style="color: rgba(255,255,255,0.5); font-size: 12px; margin: 0 0 12px;">{{ app_name }} &bull; <a
+        href="{{ site_url }}" style="color: rgba(255,255,255,0.5); text-decoration: none;">{{ site_url }}</a></p>
     <p style="color: rgba(255,255,255,0.3); font-size: 11px; margin: 0;">
-      You received this email because you created an account at Stridenex-LMS.
+      You received this email because you created an account at {{ app_name }}.
     </p>
   </div>
+  {% endif %}
 
 </div>

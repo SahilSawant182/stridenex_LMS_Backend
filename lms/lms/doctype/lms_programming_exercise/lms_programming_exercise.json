@@ -35,7 +35,7 @@
    "fieldname": "language",
    "fieldtype": "Select",
    "label": "Language",
-   "options": "Python\nJavaScript\nRust\nGo",
+   "options": "Python\nJavaScript\nRust\nGo\nC\nTypescript\nC++\nJava",
    "reqd": 1
   },
   {
@@ -71,8 +71,8 @@
    "link_fieldname": "exercise"
   }
  ],
- "modified": "2026-09-08 02:30:00.000000",
- "modified_by": "sayali@frappe.io",
+ "modified": "2026-10-23 08:19:19.117219",
+ "modified_by": "Administrator",
  "module": "LMS",
  "name": "LMS Programming Exercise",
  "owner": "Administrator",

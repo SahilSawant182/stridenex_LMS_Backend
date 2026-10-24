@@ -23,6 +23,30 @@ class LMSCertificate(Document):
 
 	def after_insert(self):
 		self.send_certification_email()
+		self.send_certification_system_notification()
+
+	def send_certification_system_notification(self):
+		from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
+		course_title = frappe.db.get_value("LMS Course", self.course, "title") or self.course or "Course"
+		notification = frappe._dict(
+			{
+				"subject": _("🏆 Congratulations! Your certificate for {0} is ready").format(
+					frappe.bold(course_title)
+				),
+				"email_content": _(
+					"You have successfully earned your certificate for '{0}'. View and share your achievement!"
+				).format(course_title),
+				"document_type": "LMS Certificate",
+				"document_name": self.name,
+				"from_user": "Administrator",
+				"type": "Alert",
+				"link": f"/certificates/{self.name}",
+			}
+		)
+		try:
+			make_notification_logs(notification, [self.member])
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "LMS: Certificate in-app alert failed")
 
 	def send_certification_email(self):
 		outgoing_email_account = frappe.get_cached_value(
@@ -48,14 +72,19 @@ class LMSCertificate(Document):
 			email_template = get_email_template(custom_template, args)
 			subject = email_template.get("subject")
 			content = email_template.get("message")
-		frappe.sendmail(
-			recipients=self.member,
-			subject=subject,
-			template=template if not custom_template else None,
-			content=content if custom_template else None,
-			args=args,
-			header=[subject, "green"],
-		)
+		try:
+			frappe.sendmail(
+				recipients=self.member,
+				subject=subject,
+				template=template if not custom_template else None,
+				content=content if custom_template else None,
+				args=args,
+				header=[subject, "green"],
+				retry=3,
+				now=True,
+			)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "LMS: Certificate issued email failed")
 
 	def validate_criteria(self):
 		self.validate_role_of_owner()

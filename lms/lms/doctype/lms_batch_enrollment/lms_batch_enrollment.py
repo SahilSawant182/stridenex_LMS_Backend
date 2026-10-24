@@ -28,6 +28,7 @@ class LMSBatchEnrollment(Document):
 
 		add_learner_to_live_classes(self.batch)
 		
+		self.notify_student_of_batch_enrollment()
 		self.notify_instructors_of_new_batch_enrollment()
 
 	def on_trash(self):
@@ -136,6 +137,36 @@ class LMSBatchEnrollment(Document):
 				enrollment.member = self.member
 				enrollment.enrollment_from_batch = self.batch
 				enrollment.save()
+
+
+	def notify_student_of_batch_enrollment(self):
+		"""In-app system notification to student confirming enrollment in the batch."""
+		batch_title = frappe.db.get_value("LMS Batch", self.batch, "title") or self.batch
+		instructors = frappe.get_all(
+			"Course Instructor",
+			{"parent": self.batch, "parenttype": "LMS Batch"},
+			pluck="instructor",
+		)
+		sender = instructors[0] if (instructors and instructors[0] != self.member) else "Administrator"
+		link = get_lms_route(f"batches/{self.batch}")
+
+		notification = frappe._dict(
+			{
+				"subject": _("👥 You are enrolled in batch {0}!").format(frappe.bold(batch_title)),
+				"email_content": _(
+					"Welcome to batch '{0}'! Check your cohort timetable and prepare for your sessions."
+				).format(batch_title),
+				"document_type": "LMS Batch Enrollment",
+				"document_name": self.name,
+				"from_user": sender,
+				"type": "Alert",
+				"link": link,
+			}
+		)
+		try:
+			make_notification_logs(notification, [self.member])
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "LMS: Student batch enrollment in-app notification failed")
 
 
 	def notify_instructors_of_new_batch_enrollment(self):
@@ -267,15 +298,19 @@ def send_mail(doc):
 		subject = email_template.get("subject")
 		content = email_template.get("message")
 
-	frappe.sendmail(
-		recipients=doc.member,
-		subject=subject,
-		template=template if not custom_template else None,
-		content=content if custom_template else None,
-		args=args,
-		header=[_(batch.title), "green"],
-		retry=3,
-	)
+	try:
+		frappe.sendmail(
+			recipients=doc.member,
+			subject=subject,
+			template=template if not custom_template else None,
+			content=content if custom_template else None,
+			args=args,
+			header=[_(batch.title), "green"],
+			retry=3,
+			now=True,
+		)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "LMS: Batch enrollment confirmation email failed")
 
 
 def has_permission(doc, ptype="read", user=None):

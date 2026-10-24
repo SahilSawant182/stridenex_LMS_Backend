@@ -46,17 +46,21 @@ class LMSJobApplication(Document):
 			if not resume:
 				return
 			resume_file = frappe.get_doc("File", resume.name)
-			frappe.sendmail(
-				recipients=company_email,
-				subject=subject,
-				template="job_application",
-				args=args,
-				attachments=[
-					{
-						"fname": resume_file.file_name,
-						"fcontent": resume_file.get_content(),
-					}
-				],
-				header=[subject, "green"],
-				retry=3,
-			)
+			try:
+				frappe.sendmail(
+					recipients=company_email,
+					subject=subject,
+					template="job_application",
+					args=args,
+					attachments=[
+						{
+							"fname": resume_file.file_name,
+							"fcontent": resume_file.get_content(),
+						}
+					],
+					header=[subject, "green"],
+					retry=3,
+					now=True,
+				)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Job application email failed")

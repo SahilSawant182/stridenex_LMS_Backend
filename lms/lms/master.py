@@ -6,22 +6,16 @@ def get_dropdown_options(
     doctype,
     txt="",
     limit=50,
-    filters=None
+    filters=None,
+    user=None
 ):
-    """
-    Generic dropdown API for LMS.
-
-    Example:
-    /api/method/lms.lms.master.get_dropdown_options
-    ?doctype=LMS%20Course
-    """
-
     try:
         if not doctype:
             return {
                 "success": False,
                 "message": "DocType is required."
             }
+        
 
         limit = int(limit or 50)
 
@@ -29,6 +23,8 @@ def get_dropdown_options(
             filters = frappe.parse_json(filters)
 
         filters = filters or {}
+        if user:
+            filters["owner"] = user
 
         # Check DocType exists
         if not frappe.db.exists("DocType", doctype):
@@ -97,4 +93,82 @@ def get_dropdown_options(
         return {
             "success": False,
             "message": str(e)
+        }
+
+
+import frappe
+
+
+@frappe.whitelist(methods=["GET"])
+def get_certificate(course, member):
+    try:
+        # 1. Validate required parameters
+        if not course:
+            frappe.local.response["http_status_code"] = 400
+            return {
+                "success": False,
+                "message": "Course is required"
+            }
+
+        if not member:
+            frappe.local.response["http_status_code"] = 400
+            return {
+                "success": False,
+                "message": "Member is required"
+            }
+
+        # 2. Validate course
+        if not frappe.db.exists("LMS Course", course):
+            frappe.local.response["http_status_code"] = 404
+            return {
+                "success": False,
+                "message": "Course not found"
+            }
+
+        # 3. Validate member
+        if not frappe.db.exists("User", member):
+            frappe.local.response["http_status_code"] = 404
+            return {
+                "success": False,
+                "message": "Member not found"
+            }
+
+        # 4. Fetch certificate
+        certificates = frappe.get_list(
+            "LMS Certificate",
+            filters={
+                "course": course,
+                "member": member
+            },
+            fields=["*"],
+            order_by="creation desc",
+            limit_page_length=1
+        )
+
+        # 5. Check certificate availability
+        if not certificates:
+            return {
+                "success": True,
+                "message": "No certificate found for this course and member",
+                "data": None
+            }
+
+        # 6. Return certificate
+        return {
+            "success": True,
+            "message": "Certificate fetched successfully",
+            "data": certificates[0]
+        }
+
+    except Exception:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get Certificate API Error"
+        )
+
+        frappe.local.response["http_status_code"] = 500
+
+        return {
+            "success": False,
+            "message": "Failed to fetch certificate"
         }

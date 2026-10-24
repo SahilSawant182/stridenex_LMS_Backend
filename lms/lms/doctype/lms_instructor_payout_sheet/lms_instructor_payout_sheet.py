@@ -67,6 +67,27 @@ class LMSInstructorPayoutSheet(Document):
                 "app_name": app_name,
             }
 
+            # 1. In-App System Notification
+            from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
+            payout_notif = frappe._dict(
+                {
+                    "subject": subject,
+                    "email_content": _("Your payout statement for period {0} has been generated. Net payout: INR {1}").format(
+                        period_str, f"{net_payout:,.2f}" if isinstance(net_payout, (int, float)) else str(net_payout)
+                    ),
+                    "document_type": "LMS Instructor Payout Sheet",
+                    "document_name": getattr(self, "name", "Payout Statement"),
+                    "from_user": frappe.session.user if frappe.session.user != "Guest" else "Administrator",
+                    "type": "Alert",
+                    "link": payout_link,
+                }
+            )
+            try:
+                make_notification_logs(payout_notif, [instructor_email])
+            except Exception:
+                frappe.log_error(frappe.get_traceback(), "LMS: Instructor payout in-app alert failed")
+
+            # 2. Email Notification
             try:
                 frappe.sendmail(
                     recipients=instructor_email,
@@ -75,6 +96,7 @@ class LMSInstructorPayoutSheet(Document):
                     args=args,
                     header=[subject, "teal"],
                     retry=3,
+                    now=True,
                 )
             except Exception:
                 frappe.log_error(frappe.get_traceback(), "LMS: Instructor payout generated email failed")

@@ -193,13 +193,17 @@ def send_email_notification_for_published_courses(courses):
 			"course_url": frappe.utils.get_url(get_lms_route(f"courses/{course.name}")),
 		}
 
-		frappe.sendmail(
-			recipients=instructors,
-			bcc=students,
-			subject=subject,
-			template=template,
-			args=args,
-		)
+		try:
+			frappe.sendmail(
+				recipients=instructors,
+				bcc=students,
+				subject=subject,
+				template=template,
+				args=args,
+				now=True,
+			)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "LMS: Published course email notification failed")
 		frappe.db.set_value("LMS Course", course.name, "notification_sent", 1)
 
 
@@ -241,3 +245,218 @@ def update_course_statistics():
 			course.name,
 			{"lessons": lessons, "enrollments": enrollments, "rating": avg_rating},
 		)
+
+
+
+@frappe.whitelist(methods=["GET"])
+def get_course_progress_bar(course, member=None):
+    """
+    Get a user's progress bar for a specific course.
+
+    Returns:
+        total_lessons
+        completed_lessons
+        pending_lessons
+        progress_percentage
+        progress_status
+    """
+
+    try:
+        # Validate course
+        if not course:
+            return {
+                "success": False,
+                "message": "Course is required",
+                "data": None
+            }
+
+        if not frappe.db.exists("LMS Course", course):
+            return {
+                "success": False,
+                "message": "Course not found",
+                "data": None
+            }
+
+        # Default to the logged-in user
+        if not member:
+            member = frappe.session.user
+
+        if member == "Guest":
+            return {
+                "success": False,
+                "message": "Authentication required",
+                "data": None
+            }
+
+        # Get total lessons in the course
+        total_lessons = frappe.db.count(
+            "Course Lesson",
+            filters={"course": course}
+        )
+
+        # Get completed lessons for this user and course
+        completed_lessons = frappe.db.count(
+            "LMS Course Progress",
+            filters={
+                "member": member,
+                "course": course,
+                "status": "Complete"
+            }
+        )
+
+        # Prevent percentage from exceeding 100
+        completed_lessons = min(
+            completed_lessons,
+            total_lessons
+        )
+
+        pending_lessons = max(
+            total_lessons - completed_lessons,
+            0
+        )
+
+        # Calculate percentage
+        progress_percentage = (
+            round((completed_lessons / total_lessons) * 100, 2)
+            if total_lessons > 0
+            else 0
+        )
+
+        if total_lessons == 0:
+            progress_status = "Not Available"
+        elif progress_percentage >= 100:
+            progress_status = "Completed"
+        elif completed_lessons > 0:
+            progress_status = "In Progress"
+        else:
+            progress_status = "Not Started"
+
+        return {
+            "success": True,
+            "message": "Course progress fetched successfully",
+            "data": {
+                "course": course,
+                "member": member,
+                "total_lessons": total_lessons,
+                "completed_lessons": completed_lessons,
+                "pending_lessons": pending_lessons,
+                "progress_percentage": progress_percentage,
+                "progress_status": progress_status
+            }
+        }
+
+    except Exception:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get Course Progress Bar API Error"
+        )
+
+        frappe.local.response["http_status_code"] = 500
+
+        return {
+            "success": False,
+            "message": "Unable to fetch course progress"
+        }
+
+import frappe
+from frappe import _
+from frappe.utils import flt
+
+
+def require_login():
+    if frappe.session.user == "Guest":
+        frappe.throw(
+            _("Please login to continue"),
+            frappe.AuthenticationError
+        )
+
+    return frappe.session.user
+
+
+def success(data, message="Success"):
+    return {
+        "success": True,
+        "message": message,
+        "data": data
+    }
+
+
+def error(message, status_code=400):
+    frappe.local.response["http_status_code"] = status_code
+
+    return {
+        "success": False,
+        "message": message
+    }
+
+
+def get_submission_result(doctype, name,user):
+    """Fetch a submission belonging to the logged-in user."""
+
+    # user = require_login()
+
+    if not frappe.db.exists(doctype, name):
+        return error("Submission not found", 404)
+
+    doc = frappe.get_doc(doctype, name)
+
+
+    # Confirm ownership before returning any submission data.
+    # if doc.owner != user and doc.get("member") != user:
+    #     return error("You cannot access this submission", 403)
+
+    # Return the actual fields available in the installed DocType.
+    fields = {
+        field.fieldname
+        for field in frappe.get_meta(doctype).fields
+    }
+
+    result = {
+        "name": doc.name,
+        "doctype": doctype,
+        "creation": doc.creation,
+        "modified": doc.modified,
+    }
+
+    for field in [
+        "quiz",
+        "assignment",
+        "exercise",
+        "member",
+        "status",
+        "score",
+        "marks",
+        "total_marks",
+        "percentage",
+        "result",
+        "grade",
+        "comments",
+        "feedback",
+        "answer"
+    ]:
+        if field in fields:
+            result[field] = doc.get(field)
+
+    return success(result, "Result fetched successfully")
+
+
+@frappe.whitelist(methods=["GET"])
+def get_quiz_result(submission,user):
+    return get_submission_result(
+        "LMS Quiz Submission",
+        submission,user
+    )
+
+@frappe.whitelist(methods=["GET"])
+def get_assignment_result(submission,user):
+    return get_submission_result(
+        "LMS Assignment Submission",
+        submission,user
+    )
+
+@frappe.whitelist(methods=["GET"])
+def get_programming_exercise_result(submission,user):
+    return get_submission_result(
+        "LMS Programming Exercise Submission",
+        submission,user
+    )

@@ -168,15 +168,57 @@ class LMSCertificateRequest(Document):
 				"evaluator": self.evaluator_name,
 			}
 
-			frappe.sendmail(
-				recipients=[self.member],
-				cc=[self.evaluator],
-				subject=subject,
-				template=template,
-				args=args,
-				header=[subject, "green"],
-				retry=3,
-			)
+			member_email = frappe.db.get_value("User", self.member, "email") or self.member
+			evaluator_email = frappe.db.get_value("User", self.evaluator, "email") or self.evaluator
+			cc_recipients = [evaluator_email] if (evaluator_email and "@" in evaluator_email) else []
+
+			try:
+				if member_email and "@" in member_email:
+					frappe.sendmail(
+						recipients=[member_email],
+						cc=cc_recipients,
+						subject=subject,
+						template=template,
+						args=args,
+						header=[subject, "green"],
+						retry=3,
+						now=True,
+					)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Certificate request email failed")
+
+			try:
+				from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
+				# Student in-app alert
+				student_notif = frappe._dict({
+					"subject": _("📅 Your evaluation slot for {0} is confirmed!").format(self.course_title),
+					"email_content": _("Your certificate evaluation slot for {0} has been scheduled with {1} on {2} at {3}.").format(
+						self.course_title, self.evaluator_name, format_date(date, "medium"), format_time(start_time, "short")
+					),
+					"document_type": "LMS Certificate Request",
+					"document_name": self.name,
+					"from_user": self.evaluator or "Administrator",
+					"type": "Alert",
+					"link": f"/courses/{self.course}",
+				})
+				make_notification_logs(student_notif, [self.member])
+
+				# Evaluator in-app alert
+				if self.evaluator:
+					evaluator_notif = frappe._dict({
+						"subject": _("📅 New evaluation slot booked by {0}").format(self.member_name),
+						"email_content": _("{0} has booked a certificate evaluation slot for {1} on {2} at {3}.").format(
+							self.member_name, self.course_title, format_date(date, "medium"), format_time(start_time, "short")
+						),
+						"document_type": "LMS Certificate Request",
+						"document_name": self.name,
+						"from_user": self.member,
+						"type": "Alert",
+						"link": f"/courses/{self.course}",
+					})
+					make_notification_logs(evaluator_notif, [self.evaluator])
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Certificate request in-app alert failed")
 
 
 def schedule_evals():

@@ -22,6 +22,10 @@ class LMSAssignmentSubmission(Document):
 		self.validate_url()
 		validate_attachable_file(self, "assignment_attachment")
 		self.validate_status()
+		if not self.course and self.assignment:
+			self.course = frappe.db.get_value("LMS Assignment", self.assignment, "course")
+		if not self.assignment_title and self.assignment:
+			self.assignment_title = frappe.db.get_value("LMS Assignment", self.assignment, "title")
 
 	def sanitize_rich_text_fields(self):
 		"""Drop form controls the framework's allowlist keeps: `comments` is mailed as
@@ -90,26 +94,58 @@ class LMSAssignmentSubmission(Document):
 	def after_insert(self):
 		"""N21 – Notify the course evaluator / instructors when a new assignment is submitted."""
 		self.notify_instructor_of_submission()
+		self.notify_student_of_submission()
+
+	def notify_student_of_submission(self):
+		"""In-app system notification to student confirming assignment submission."""
+		assignment_title = self.assignment_title or frappe.db.get_value("LMS Assignment", self.assignment, "title") or self.assignment
+		evaluator = getattr(self, "evaluator", None)
+		sender = evaluator if (evaluator and evaluator != self.member) else "Administrator"
+		link = get_lms_route(f"assignment-submission/{self.assignment}/{self.name}")
+
+		notification = frappe._dict(
+			{
+				"subject": _("📋 Assignment submitted: {0}").format(frappe.bold(assignment_title)),
+				"email_content": _(
+					"Your submission for assignment '{0}' has been received successfully and is awaiting review."
+				).format(assignment_title),
+				"document_type": "LMS Assignment Submission",
+				"document_name": self.name,
+				"from_user": sender,
+				"type": "Alert",
+				"link": link,
+			}
+		)
+		try:
+			make_notification_logs(notification, [self.member])
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), "LMS: Student assignment submission in-app notification failed")
 
 	def notify_instructor_of_submission(self):
 		"""Determine who should be notified and fire an in-app notification."""
-		# 1. Try the explicitly set evaluator on the assignment
-		evaluator = frappe.db.get_value("LMS Assignment", self.assignment, "evaluator")
-
-		# 2. Fall back to course instructors
-		if not evaluator and self.course:
-			instructors = frappe.get_all(
-				"Course Instructor",
-				{"parent": self.course, "parenttype": "LMS Course"},
-				pluck="instructor",
-			)
+		instructors = []
+		if getattr(self, "evaluator", None):
+			instructors = [self.evaluator]
 		else:
-			instructors = [evaluator] if evaluator else []
+			course = self.course or frappe.db.get_value("LMS Assignment", self.assignment, "course")
+			if course:
+				instructors = frappe.get_all(
+					"Course Instructor",
+					{"parent": course, "parenttype": "LMS Course"},
+					pluck="instructor",
+				)
+			if not instructors:
+				authors = frappe.get_all(
+					"LMS Content Author",
+					{"parent": self.assignment, "parenttype": "LMS Assignment"},
+					pluck="author",
+				)
+				instructors = authors or []
 
 		if not instructors:
 			return
 
-		assignment_title = self.assignment_title or self.assignment
+		assignment_title = self.assignment_title or frappe.db.get_value("LMS Assignment", self.assignment, "title") or self.assignment
 		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
 		link = get_lms_route(f"assignment-submission/{self.assignment}/{self.name}")
 
@@ -138,15 +174,23 @@ class LMSAssignmentSubmission(Document):
 	def send_submission_email_to_instructor(self, instructors=None):
 		"""Item 22: Send email notification to instructor/evaluator on student assignment submission."""
 		if not instructors:
-			evaluator = frappe.db.get_value("LMS Assignment", self.assignment, "evaluator")
-			if not evaluator and self.course:
-				instructors = frappe.get_all(
-					"Course Instructor",
-					{"parent": self.course, "parenttype": "LMS Course"},
-					pluck="instructor",
-				)
+			if getattr(self, "evaluator", None):
+				instructors = [self.evaluator]
 			else:
-				instructors = [evaluator] if evaluator else []
+				course = self.course or frappe.db.get_value("LMS Assignment", self.assignment, "course")
+				if course:
+					instructors = frappe.get_all(
+						"Course Instructor",
+						{"parent": course, "parenttype": "LMS Course"},
+						pluck="instructor",
+					)
+				if not instructors:
+					authors = frappe.get_all(
+						"LMS Content Author",
+						{"parent": self.assignment, "parenttype": "LMS Assignment"},
+						pluck="author",
+					)
+					instructors = authors or []
 
 		if not instructors:
 			return
@@ -158,7 +202,8 @@ class LMSAssignmentSubmission(Document):
 			return
 
 		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
-		course_title = frappe.db.get_value("LMS Course", self.course, "title") or "" if self.course else ""
+		course_name = self.course or frappe.db.get_value("LMS Assignment", self.assignment, "course")
+		course_title = frappe.db.get_value("LMS Course", course_name, "title") or "" if course_name else ""
 		assignment_title = self.assignment_title or frappe.db.get_value("LMS Assignment", self.assignment, "title") or self.assignment
 		from lms.lms.utils import get_frontend_url
 		site_url = get_frontend_url()
@@ -188,6 +233,7 @@ class LMSAssignmentSubmission(Document):
 					args=args,
 					header=[subject, "indigo"],
 					retry=3,
+					now=True,
 				)
 			except Exception:
 				frappe.log_error(frappe.get_traceback(), "LMS: Assignment submission instructor email failed")
@@ -315,6 +361,7 @@ class LMSAssignmentSubmission(Document):
 				args=args,
 				header=[subject, header_color],
 				retry=3,
+				now=True,
 			)
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "LMS: Assignment grading email failed")
@@ -720,13 +767,17 @@ def create_assignment_submission(
                     400
                 )
 
+        course = getattr(assignment_doc, "course", None)
+        title = getattr(assignment_doc, "title", None)
         doc = frappe.get_doc({
             "doctype": "LMS Assignment Submission",
             "assignment": assignment,
+            "assignment_title": title,
             "member": member,
             "assignment_attachment": assignment_attachment,
             "answer": answer,
-            "lesson": lesson
+            "lesson": lesson,
+            "course": course
         })
 
         doc.insert(ignore_permissions=True)
@@ -788,7 +839,8 @@ def get_assignment_submissions(
     status=None,
     course=None,
     page=1,
-    page_size=20
+    page_size=20,
+    user=None
 ):
 
     try:
@@ -806,6 +858,7 @@ def get_assignment_submissions(
             page_size = 100
 
         filters = {}
+       
 
         if assignment:
             filters["assignment"] = assignment
@@ -818,7 +871,24 @@ def get_assignment_submissions(
 
         if course:
             filters["course"] = course
+        if user:
+            owned_assignments = frappe.get_all(
+                "LMS Assignment",
+                filters={"owner": user},
+                pluck="name"
+            )
 
+            if not owned_assignments:
+                return {
+                    "success": True,
+                    "message": "No assignment submissions found",
+                    "data": [],
+                    "total": 0,
+                    "page": page,
+                    "page_size": page_size
+                }
+
+            filters["assignment"] = ["in", owned_assignments]
         submissions = frappe.get_all(
             "LMS Assignment Submission",
             filters=filters,

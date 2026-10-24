@@ -26,6 +26,7 @@ from frappe.utils import (
 	get_system_timezone,
 	get_time,
 	getdate,
+	nowdate,
 	nowtime,
 	rounded,
 	strip_html,
@@ -177,8 +178,8 @@ def create_user_document(
 	return user_doc
 
 
-def send_student_welcome_email(user_doc):
-	"""N68 – Send branded LMS welcome email to newly created student."""
+def send_student_welcome_email(user_doc, role=None):
+	"""N68 – Send branded LMS welcome email to newly created student or instructor."""
 	outgoing = frappe.get_cached_value(
 		"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
 	)
@@ -190,24 +191,44 @@ def send_student_welcome_email(user_doc):
 	frontend_url = get_frontend_url()
 	join_date = frappe.utils.format_date(user_doc.creation or nowdate(), "medium")
 
+	if not role:
+		user_roles = []
+		if hasattr(user_doc, "roles") and user_doc.roles:
+			user_roles = [r.role if hasattr(r, "role") else str(r) for r in user_doc.roles]
+		elif frappe.db.exists("User", getattr(user_doc, "name", getattr(user_doc, "email", ""))):
+			user_roles = frappe.get_roles(getattr(user_doc, "name", user_doc.email))
+		if any(str(r).strip().lower() in ["instructor", "course creator", "mentor"] for r in user_roles):
+			role = "Instructor"
+		else:
+			role = "Student"
+
+	is_instructor = str(role).strip().lower() in ["instructor", "course creator", "mentor"]
+
 	set_password_link = None
 	try:
 		if getattr(user_doc, "reset_password_key", None):
 			set_password_link = f"{frontend_url}/update-password?key={user_doc.reset_password_key}"
-		else:
-			set_password_link = f"{frontend_url}/forgot-password"
 	except Exception:
-		set_password_link = f"{frontend_url}/forgot-password"
+		set_password_link = None
 
-	subject = _("Welcome to {0}, {1}! 🌟").format(app_name, student_name)
+	role_display = _("Instructor") if is_instructor else _("Student")
+	if is_instructor:
+		subject = _("Welcome to the {0} Teaching Team, {1}! 🌟").format(app_name, student_name)
+	else:
+		subject = _("Welcome to {0}, {1}! 🌟").format(app_name, student_name)
+
 	args = {
 		"student_name": student_name,
+		"instructor_name": student_name,
 		"student_email": user_doc.email,
 		"join_date": join_date,
 		"site_url": frontend_url,
 		"explore_courses_link": f"{frontend_url}/courses",
+		"instructor_portal_link": f"{frontend_url}/instructor",
 		"app_name": app_name,
 		"set_password_link": set_password_link,
+		"role": role_display,
+		"is_instructor": is_instructor,
 	}
 
 	try:
@@ -216,11 +237,32 @@ def send_student_welcome_email(user_doc):
 			subject=subject,
 			template="student_welcome",
 			args=args,
-			header=[subject, "blue"],
+			header=[subject, "purple" if is_instructor else "blue"],
 			retry=3,
+			now=True,
 		)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "LMS: Student welcome email failed")
+
+	# In-App Welcome System Notification
+	try:
+		from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
+		welcome_notif = frappe._dict(
+			{
+				"subject": subject,
+				"email_content": _(
+					"Welcome to {0}! We're thrilled to have you here. Explore courses and your learning dashboard."
+				).format(app_name),
+				"document_type": "User",
+				"document_name": user_doc.name,
+				"from_user": "Administrator",
+				"type": "Alert",
+				"link": "/courses" if not is_instructor else "/instructor",
+			}
+		)
+		make_notification_logs(welcome_notif, [user_doc.email])
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "LMS: In-app welcome notification failed")
 
 
 
@@ -795,14 +837,18 @@ def notify_mentions_via_email(doc: Document, topic: dict):
 	}
 
 	for recipient in recipients:
-		frappe.sendmail(
-			recipients=recipient,
-			subject=subject,
-			template=template,
-			args=args,
-			header=[subject, "green"],
-			retry=3,
-		)
+		try:
+			frappe.sendmail(
+				recipients=recipient,
+				subject=subject,
+				template=template,
+				args=args,
+				header=[subject, "green"],
+				retry=3,
+				now=True,
+			)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), f"LMS: Discussion mention email failed for {recipient}")
 
 
 def get_lesson_count(course: str) -> int:
@@ -1234,9 +1280,13 @@ def apply_gst(amount: float, country: str = None) -> tuple:
 	if not country:
 		country = frappe.db.get_value("User", frappe.session.user, "country")
 
-	if apply_gst and country == "India":
-		gst_applied = amount * 0.18
-		amount += gst_applied
+	if apply_gst and country == "India" and amount > 0:
+		# Courses and batches are TAX-INCLUSIVE (inclusive of 18% GST).
+		# GST is calculated/extracted from the inclusive gross amount, NOT added on top.
+		# Taxable Base = Amount / 1.18, Included GST = Amount - Taxable Base
+		taxable_base = rounded(amount / 1.18, 2)
+		gst_applied = rounded(amount - taxable_base, 2)
+		# amount remains the tax-inclusive price so students are never charged extra.
 
 	return amount, gst_applied
 
@@ -2855,7 +2905,7 @@ def get_paid_course_details(docname: str) -> dict:
 	)
 
 	if not details.paid_course and not details.paid_certificate:
-		raise frappe.throw(_("This course is free."))
+		frappe.throw(_("This course is free."))
 
 	return details
 
@@ -2869,7 +2919,7 @@ def get_paid_batch_details(docname: str) -> dict:
 	)
 
 	if not details.paid_batch:
-		raise frappe.throw(_("To join this batch, please contact the Administrator."))
+		frappe.throw(_("To join this batch, please contact the Administrator."))
 
 	return details
 

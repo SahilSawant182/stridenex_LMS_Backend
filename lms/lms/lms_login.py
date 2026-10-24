@@ -118,13 +118,32 @@ def signup():
 
           
         })
+       
+
 
         user.flags.no_welcome_mail = True
         user.is_onboarded = False
 
         user.insert(ignore_permissions=True)
         update_password(user.name, password)
+        if frappe.db.exists(
+                "Has Role",
+                {"parent": user.name, "role": "LMS Student"}
+            ):
+            frappe.db.delete(
+                "Has Role",
+                {"parent": user.name, "role": "LMS Student"}
+            )
         user.add_roles(frappe_role)
+
+        # -----------------------------------
+        # Send Welcome Email Notification
+        # -----------------------------------
+        try:
+            from lms.lms.utils import send_student_welcome_email
+            send_student_welcome_email(user, role=frappe_role)
+        except Exception:
+            frappe.log_error(frappe.get_traceback(), "Signup Welcome Email Failed")
 
         # -----------------------------------
         # Commit
@@ -331,7 +350,8 @@ def forgot_password():
                     </p>
 
                 </div>
-            """
+            """,
+            now=True,
         )
 
         return gen_response(

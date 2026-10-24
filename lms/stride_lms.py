@@ -2,9 +2,11 @@ import frappe
 import hashlib
 import hmac
 import json as _json
+from datetime import timedelta
 from frappe import _
-from frappe.utils import nowdate, flt, cint, fmt_money, getdate, date_diff
+from frappe.utils import nowdate, flt, cint, fmt_money, getdate, date_diff, format_date, format_time, get_datetime, now_datetime
 from frappe.rate_limiter import rate_limit
+from lms.lms.permissions import can_author_batch, is_site_administrator
 from lms.lms.utils import get_course_details,guest_access_allowed,get_membership,get_course_content_stats,get_lesson_index,get_outline_chapter,get_outline_lessons,get_scorm_files,get_completed_lessons,build_outline,get_instructors,get_course_fields,can_modify_course,update_course_filters,resolve_page_length,get_featured_courses,get_enrollment_details,get_course_card_details
 
 
@@ -430,6 +432,17 @@ def create_chapter(
 
         if not title:
             return error("Chapter title is required", 400)
+        if frappe.db.exists(
+            "Chapter",
+            {
+                "title": title,
+                "course": course
+            }
+        ):
+            return error(
+                "A chapter with this title already exists in this course.",
+                400
+            )
 
         if not frappe.db.exists("LMS Course", course):
             return error("Course not found", 404)
@@ -483,21 +496,24 @@ def get_chapter(name):
 
 
 @frappe.whitelist()
-def get_chapters(course):
+def get_chapters(course=None, user=None):
     try:
+        filters = {}
+        if course:
+            filters["course"] = course
+        if user:
+            filters["owner"] = user
 
         chapters = frappe.get_all(
             "Course Chapter",
-            filters={
-                "course": course
-            },
+            filters=filters,
             fields=[
                 "name",
                 "title",
                 "course",
                 "idx"
             ],
-            order_by="idx asc"
+            order_by="creation asc"
         )
 
         return success(
@@ -831,7 +847,8 @@ def get_lesson(name):
 @frappe.whitelist()
 def get_lessons(
     course=None,
-    chapter=None
+    chapter=None,
+    user=None
 ):
 
     try:
@@ -1033,32 +1050,106 @@ def create_quiz(
 
 @frappe.whitelist()
 def get_quiz(name):
-
     try:
-        doc = frappe.get_doc(
-            "LMS Quiz",
-            name
-        )
+        if not name:
+            return error("Quiz name is required", 400)
+
+        # Fetch quiz document
+        quiz = frappe.get_doc("LMS Quiz", name)
+
+        quiz_data = quiz.as_dict()
+
+        # Get questions linked to the quiz
+        quiz_questions = []
+
+        for row in quiz.get("questions", []):
+            if not row.question:
+                continue
+
+            # Fetch actual question document
+            question_doc = frappe.get_doc(
+                "LMS Question",
+                row.question
+            )
+
+            question_data = {
+                "name": question_doc.name,
+                "question": question_doc.question,
+                "type": question_doc.type,
+                "marks": row.marks,
+                "options": []
+            }
+
+            # Include options for Choices questions
+            if question_doc.type == "Choices":
+                for i in range(1, 11):
+                    option = getattr(
+                        question_doc,
+                        f"option_{i}",
+                        None
+                    )
+
+                    if option:
+                        question_data["options"].append({
+                            "value": option,
+                            "is_correct": getattr(
+                                question_doc,
+                                f"is_correct_{i}",
+                                0
+                            ),
+                            "explanation": getattr(
+                                question_doc,
+                                f"explanation_{i}",
+                                None
+                            )
+                        })
+
+            # Include possible answers for User Input questions
+            elif question_doc.type == "User Input":
+                question_data["possible_answers"] = []
+
+                for i in range(1, 11):
+                    possibility = getattr(
+                        question_doc,
+                        f"possibility_{i}",
+                        None
+                    )
+
+                    if possibility:
+                        question_data["possible_answers"].append(
+                            possibility
+                        )
+
+            quiz_questions.append(question_data)
+
+        quiz_data["questions"] = quiz_questions
 
         return success(
-            doc.as_dict(),
-            "Quiz fetched successfully"
+            quiz_data,
+            "Quiz and questions fetched successfully"
         )
 
     except frappe.DoesNotExistError:
-        return error(
-            "Quiz not found",
-            404
-        )
+        return error("Quiz not found", 404)
 
     except Exception as e:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get Quiz API Error"
+        )
         return error(str(e), 500)
 
 
 @frappe.whitelist()
-def get_quizzes(course=None):
+def get_quizzes(course=None,user=None):
 
     try:
+        
+        if user:
+            filters = {
+                "owner": user
+            }
+        
         filters = {}
 
         if course:
@@ -1770,6 +1861,46 @@ def get_batch_details(batch):
     }
 
     # ---------------------------------------------------------
+    # 9. Live Classes
+    # ---------------------------------------------------------
+
+    live_classes = []
+    user = frappe.session.user
+    if batch_doc.show_live_class or can_author_batch(batch, user=user):
+        raw_classes = frappe.get_all(
+            "LMS Live Class",
+            filters={"batch_name": batch},
+            fields=[
+                "name", "title", "description", "batch_name", "date", "time",
+                "duration", "timezone", "conferencing_provider", "host",
+                "start_url", "join_url", "zoom_account", "google_meet_account",
+                "meeting_id", "uuid", "password", "auto_recording", "attendees",
+                "invite_status", "invite_attempts", "event", "owner", "creation", "modified"
+            ],
+            order_by="date asc, time asc"
+        )
+        is_mgr = can_author_batch(batch, user=user)
+        user_attendances = {}
+        if user and user != "Guest":
+            c_names = [rc.name for rc in raw_classes]
+            if c_names:
+                parts = frappe.get_all(
+                    "LMS Live Class Participant",
+                    filters={"live_class": ["in", c_names], "member": user},
+                    fields=["name", "live_class", "member", "member_name", "member_image", "joined_at", "left_at", "duration"]
+                )
+                for p in parts:
+                    p["formatted_joined_at"] = format_time(p.joined_at, "hh:mm a") if p.joined_at else ""
+                    p["formatted_left_at"] = format_time(p.left_at, "hh:mm a") if p.left_at else ""
+                    user_attendances[p.live_class] = p
+
+        for rc in raw_classes:
+            my_att = user_attendances.get(rc.name)
+            live_classes.append(_format_live_class_item(rc, is_manager=is_mgr, my_attendance=my_att))
+
+    data["live_classes"] = live_classes
+
+    # ---------------------------------------------------------
     # Final Response
     # ---------------------------------------------------------
 
@@ -1803,11 +1934,16 @@ def get_batch(name):
 
 
 @frappe.whitelist()
-def get_batches():
+def get_batches(user=None):
 
     try:
+        filters = {}
+        if user:
+            filters["owner"] = user
+
         batches = frappe.get_all(
             "LMS Batch",
+            filters=filters,
             fields=[
                 "name",
                 "title",
@@ -2050,7 +2186,7 @@ def update_batch(
         # ---------------------------------------------------------
 
         if doc.start_date and doc.end_date:
-            if doc.start_date > doc.end_date:
+            if frappe.utils.getdate(doc.start_date) > frappe.utils.getdate(doc.end_date):
                 frappe.throw(
                     _("Start Date cannot be after End Date.")
                 )
@@ -2158,6 +2294,1693 @@ def delete_batch(name):
         )
 
         return error(str(e), 500)
+
+
+# ============================================================
+# LIVE CLASSES
+# ============================================================
+
+def _format_live_class_item(doc, is_manager=False, my_attendance=None, user=None):
+    """Helper to format a live class record with calculated status, timestamps, and student attendance."""
+    start_str = f"{doc.date} {doc.time}"
+    try:
+        start_dt = get_datetime(start_str)
+        end_dt = start_dt + timedelta(minutes=cint(doc.duration or 60))
+    except Exception:
+        start_dt = None
+        end_dt = None
+
+    now_dt = get_datetime(now_datetime())
+
+    if start_dt and end_dt:
+        if start_dt <= now_dt <= end_dt:
+            status = "live"
+            is_live = True
+            is_upcoming = False
+            is_ended = False
+        elif now_dt < start_dt:
+            status = "upcoming"
+            is_live = False
+            is_upcoming = True
+            is_ended = False
+        else:
+            status = "ended"
+            is_live = False
+            is_upcoming = False
+            is_ended = True
+    else:
+        status = "upcoming"
+        is_live = False
+        is_upcoming = True
+        is_ended = False
+
+    can_join = bool(str(doc.date) == str(nowdate()) and not is_ended)
+
+    host_name = frappe.db.get_value("User", doc.host, "full_name") if doc.host else doc.owner
+    host_image = frappe.db.get_value("User", doc.host, "user_image") if doc.host else None
+    batch_title = frappe.db.get_value("LMS Batch", doc.batch_name, "title") if doc.batch_name else doc.batch_name
+
+    # Determine student attendance for this class if not already provided
+    if my_attendance is None:
+        target_user = user or frappe.session.user
+        if target_user and target_user != "Guest":
+            my_attendance = frappe.db.get_value(
+                "LMS Live Class Participant",
+                {"live_class": doc.name, "member": target_user},
+                ["name", "live_class", "member", "member_name", "member_image", "joined_at", "left_at", "duration"],
+                as_dict=True
+            )
+            if my_attendance:
+                my_attendance["formatted_joined_at"] = format_time(my_attendance.joined_at, "hh:mm a") if my_attendance.get("joined_at") else ""
+                my_attendance["formatted_left_at"] = format_time(my_attendance.left_at, "hh:mm a") if my_attendance.get("left_at") else ""
+
+    att_duration = 0
+    if my_attendance:
+        if isinstance(my_attendance, dict):
+            att_duration = cint(my_attendance.get("duration") or 0)
+        else:
+            att_duration = cint(getattr(my_attendance, "duration", 0) or 0)
+
+    item = {
+        "name": doc.name,
+        "title": doc.title,
+        "description": doc.description or "",
+        "batch_name": doc.batch_name,
+        "batch_title": batch_title,
+        "date": str(doc.date),
+        "formatted_date": format_date(doc.date, "medium") if doc.date else "",
+        "time": str(doc.time),
+        "formatted_time": format_time(doc.time, "hh:mm a") if doc.time else "",
+        "duration": cint(doc.duration),
+        "timezone": doc.timezone or "Asia/Kolkata",
+        "conferencing_provider": doc.conferencing_provider or "Zoom",
+        "host": doc.host,
+        "host_name": host_name,
+        "host_image": host_image,
+        "status": status,
+        "is_live": is_live,
+        "is_upcoming": is_upcoming,
+        "is_ended": is_ended,
+        "can_join": can_join,
+        "join_url": doc.join_url or "",
+        "attendees": cint(doc.attendees or 0),
+        "created_by": doc.owner,
+        "creation": str(doc.creation),
+        "modified": str(doc.modified),
+        "is_attended": bool(my_attendance),
+        "attendance_duration": att_duration,
+        "my_attendance": my_attendance,
+    }
+
+    if is_manager:
+        item.update({
+            "start_url": doc.start_url or doc.join_url or "",
+            "zoom_account": doc.zoom_account or "",
+            "google_meet_account": doc.google_meet_account or "",
+            "meeting_id": doc.meeting_id or "",
+            "uuid": doc.uuid or "",
+            "password": doc.password or "",
+            "auto_recording": doc.auto_recording or "No Recording",
+            "invite_status": doc.invite_status or "",
+            "invite_attempts": cint(doc.invite_attempts or 0),
+            "event": doc.event or "",
+        })
+
+    return item
+
+
+@frappe.whitelist()
+def get_conferencing_settings():
+    """
+    Get active conferencing accounts (Zoom & Google Meet) for creating batches/classes.
+    Includes is_owner flag for each account relative to the logged-in user.
+    """
+    try:
+        user = frappe.session.user
+        roles = set(frappe.get_roles(user)) if user else set()
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+
+        zoom_accounts = frappe.get_all(
+            "LMS Zoom Settings",
+            filters={"enabled": 1},
+            fields=["name", "account_name", "member", "member_name", "member_image", "enabled", "creation", "modified"]
+        )
+        for acc in zoom_accounts:
+            acc["is_owner"] = is_admin or (acc.member == user)
+
+        google_meet_accounts = frappe.get_all(
+            "LMS Google Meet Settings",
+            filters={"enabled": 1},
+            fields=["name", "account_name", "member", "member_name", "member_image", "google_calendar", "enabled", "creation", "modified"]
+        )
+        for acc in google_meet_accounts:
+            acc["is_owner"] = is_admin or (acc.member == user)
+
+        return success({
+            "zoom_accounts": zoom_accounts,
+            "google_meet_accounts": google_meet_accounts,
+            "providers": ["Zoom", "Google Meet", "Custom"]
+        }, "Conferencing settings fetched.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get Conferencing Settings")
+        return error(str(e), 500)
+
+
+def _verify_zoom_oauth_keys(account_id, client_id, client_secret):
+    """
+    Helper to test Zoom Server-to-Server OAuth credentials.
+    """
+    import base64
+    import requests
+
+    if not account_id or not client_id or not client_secret:
+        return False, "Account ID, Client ID, and Client Secret are required."
+
+    url = f"https://zoom.us/oauth/token?grant_type=account_credentials&account_id={account_id}"
+    auth_str = f"{client_id}:{client_secret}"
+    b64_auth = base64.b64encode(auth_str.encode("utf-8")).decode()
+
+    headers = {
+        "Authorization": f"Basic {b64_auth}",
+        "Content-Type": "application/x-www-form-urlencoded"
+    }
+
+    try:
+        resp = requests.post(url, headers=headers, timeout=12)
+        if resp.status_code == 200:
+            return True, "Zoom credentials verified successfully!"
+        
+        try:
+            err_json = resp.json()
+            reason = err_json.get("reason") or err_json.get("message") or err_json.get("error")
+            return False, f"Zoom verification failed ({resp.status_code}): {reason}"
+        except Exception:
+            return False, f"Zoom verification failed ({resp.status_code}): {resp.text}"
+    except Exception as e:
+        return False, f"Could not connect to Zoom API: {str(e)}"
+
+
+@frappe.whitelist()
+def test_zoom_credentials(account_id, client_id, client_secret):
+    """
+    Test Zoom Server-to-Server OAuth credentials without saving.
+    """
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        ok, msg = _verify_zoom_oauth_keys(account_id, client_id, client_secret)
+        if ok:
+            return success({"verified": True}, msg)
+        else:
+            return error(msg, 400)
+    except Exception as e:
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def get_my_zoom_settings():
+    """
+    List Zoom accounts created by the logged-in instructor (or all accounts if admin).
+    """
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        roles = set(frappe.get_roles(user))
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+
+        filters = {} if is_admin else {"member": user}
+        accounts = frappe.get_all(
+            "LMS Zoom Settings",
+            filters=filters,
+            fields=["name", "account_name", "account_id", "client_id", "enabled", "member", "member_name", "creation", "modified"],
+            order_by="creation desc"
+        )
+
+        for acc in accounts:
+            acc["is_owner"] = is_admin or (acc.member == user)
+
+        return success({"accounts": accounts}, "Zoom settings fetched.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get My Zoom Settings")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def save_zoom_setting(
+    account_name,
+    account_id,
+    client_id,
+    client_secret=None,
+    enabled=1,
+    name=None,
+    test_connection=1
+):
+    """
+    Save or update a Zoom Account from the Next.js frontend UI.
+    """
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        roles = set(frappe.get_roles(user))
+        is_allowed = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Instructor", "Course Creator"}))
+        if not is_allowed:
+            return error("Only instructors or admins can configure Zoom settings.", 403)
+
+        if not account_name or not account_id or not client_id:
+            return error("Account Name, Account ID, and Client ID are required.", 400)
+
+        is_new = not name
+        if is_new and not client_secret:
+            return error("Client Secret is required for new Zoom settings.", 400)
+
+        # Retrieve secret for testing if editing and not provided
+        secret_to_test = client_secret
+        if not secret_to_test and name:
+            secret_to_test = frappe.get_doc("LMS Zoom Settings", name).get_password("client_secret", raise_exception=False)
+
+        # Test credentials if requested
+        if cint(test_connection) and secret_to_test:
+            ok, msg = _verify_zoom_oauth_keys(account_id, client_id, secret_to_test)
+            if not ok:
+                return error(msg, 400)
+
+        if name:
+            if not frappe.db.exists("LMS Zoom Settings", name):
+                return error("Zoom setting not found", 404)
+
+            doc = frappe.get_doc("LMS Zoom Settings", name)
+            is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+            if doc.member != user and not is_admin:
+                return error("You do not have permission to edit this Zoom account.", 403)
+
+            doc.account_name = account_name
+            doc.account_id = account_id
+            doc.client_id = client_id
+            if client_secret:
+                doc.client_secret = client_secret
+            doc.enabled = cint(enabled)
+            doc.save(ignore_permissions=True)
+            msg = "Zoom account updated successfully."
+        else:
+            if frappe.db.exists("LMS Zoom Settings", {"account_name": account_name}):
+                return error(f"A Zoom account with the name '{account_name}' already exists. Please choose a different name.", 400)
+
+            doc = frappe.new_doc("LMS Zoom Settings")
+            doc.account_name = account_name
+            doc.member = user
+            doc.account_id = account_id
+            doc.client_id = client_id
+            doc.client_secret = client_secret
+            doc.enabled = cint(enabled)
+            doc.insert(ignore_permissions=True)
+            msg = "Zoom account connected successfully!"
+
+        frappe.db.commit()
+        frappe.clear_cache(doctype="LMS Zoom Settings")
+
+        return success({
+            "name": doc.name,
+            "account_name": doc.account_name,
+            "account_id": doc.account_id,
+            "client_id": doc.client_id,
+            "enabled": doc.enabled,
+            "member": doc.member,
+            "is_owner": True
+        }, msg)
+
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Save Zoom Setting Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def delete_zoom_setting(name):
+    """
+    Disconnect / Delete a Zoom Account from the frontend.
+    """
+    if not name:
+        return error("Zoom setting name is required", 400)
+
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        if not frappe.db.exists("LMS Zoom Settings", name):
+            return error("Zoom setting not found", 404)
+
+        doc = frappe.get_doc("LMS Zoom Settings", name)
+        roles = set(frappe.get_roles(user))
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+        if doc.member != user and not is_admin:
+            return error("You do not have permission to delete this Zoom account.", 403)
+
+        # Check if batches are currently using this Zoom account
+        linked_batches = frappe.get_all("LMS Batch", filters={"zoom_account": name}, pluck="name")
+        if linked_batches:
+            # Unlink from batches cleanly rather than breaking them
+            for b in linked_batches:
+                frappe.db.set_value("LMS Batch", b, "zoom_account", None)
+
+        frappe.delete_doc("LMS Zoom Settings", name, force=True, ignore_permissions=True)
+        frappe.db.commit()
+        frappe.clear_cache(doctype="LMS Zoom Settings")
+
+        return success({"name": name}, "Zoom account disconnected successfully.")
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Delete Zoom Setting Error")
+        return error(str(e), 500)
+
+
+# ============================================================
+# GOOGLE MEET SETTINGS MANAGEMENT (FRONTEND ACCESSIBLE)
+# ============================================================
+
+@frappe.whitelist()
+def get_google_meet_status():
+    """
+    Check if Google OAuth / Calendar integration is configured on the backend.
+    """
+    try:
+        user = frappe.session.user
+        roles = set(frappe.get_roles(user)) if user else set()
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+
+        g_settings = frappe.get_single("Google Settings")
+        client_id = g_settings.client_id
+        has_secret = bool(g_settings.get_password("client_secret", raise_exception=False))
+        is_enabled = bool(cint(g_settings.enable))
+        configured = bool(client_id and has_secret)
+
+        from lms.lms.utils import get_frontend_url
+        frontend_url = get_frontend_url()
+
+        data = {
+            "configured": configured,
+            "enabled": is_enabled,
+            "client_id": client_id if is_admin else ((client_id[:6] + "...") if client_id else ""),
+            "is_admin": is_admin,
+            "frontend_url": frontend_url,
+        }
+        return success(data, "Google Meet status fetched.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get Google Meet Status Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def configure_google_oauth(client_id, client_secret, enabled=1):
+    """
+    Configure Google Settings (Client ID & Secret) directly from the frontend.
+    Restricted to Administrator, System Manager, or Moderator.
+    """
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return error("Authentication required", 401)
+
+    roles = set(frappe.get_roles(user))
+    if not roles.intersection({"Administrator", "System Manager", "Moderator"}):
+        return error("Only administrators or moderators can configure Google OAuth credentials.", 403)
+
+    if not client_id:
+        return error("Google Client ID is required", 400)
+
+    try:
+        g_settings = frappe.get_single("Google Settings")
+        g_settings.client_id = client_id.strip()
+        if client_secret:
+            g_settings.client_secret = client_secret.strip()
+        g_settings.enable = cint(enabled)
+        g_settings.save(ignore_permissions=True)
+        frappe.db.commit()
+        frappe.clear_cache(doctype="Google Settings")
+
+        return success({
+            "configured": True,
+            "enabled": bool(cint(enabled)),
+            "client_id": client_id
+        }, "Google OAuth credentials configured successfully.")
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Configure Google OAuth Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def get_my_google_meet_settings():
+    """
+    Get all Google Meet accounts belonging to the current user (or all if admin).
+    """
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return error("Authentication required", 401)
+
+    try:
+        roles = set(frappe.get_roles(user))
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+
+        filters = {} if is_admin else {"member": user}
+        docs = frappe.get_all(
+            "LMS Google Meet Settings",
+            filters=filters,
+            fields=["name", "account_name", "member", "member_name", "member_image", "google_calendar", "enabled", "creation", "modified"],
+            order_by="creation desc"
+        )
+
+        for d in docs:
+            d["is_owner"] = is_admin or (d.member == user)
+            cal_info = frappe.db.get_value(
+                "Google Calendar",
+                d.google_calendar,
+                ["name", "calendar_name", "enable", "push_to_google_calendar"],
+                as_dict=True
+            )
+            d["calendar_info"] = cal_info
+            has_token = False
+            if cal_info:
+                cal_doc = frappe.get_doc("Google Calendar", d.google_calendar)
+                has_token = bool(cal_doc.get_password("refresh_token", raise_exception=False))
+            d["is_authorized"] = bool(cal_info and cal_info.get("enable") and cal_info.get("push_to_google_calendar") and has_token)
+
+        return success(docs, "Google Meet settings fetched successfully.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get My Google Meet Settings Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def get_google_meet_auth_url(account_name, redirect_uri=None):
+    """
+    Initiate Google Calendar / Meet OAuth flow for an instructor.
+    Generates a Google authorization URL for offline calendar access.
+    """
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return error("Authentication required", 401)
+
+    if not account_name:
+        return error("Account Name is required (e.g. 'My Google Meet')", 400)
+
+    account_name = account_name.strip()
+
+    try:
+        import urllib.parse
+        import json
+
+        roles = set(frappe.get_roles(user))
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+
+        existing = frappe.db.get_value("LMS Google Meet Settings", {"account_name": account_name}, ["name", "member"], as_dict=True)
+        if existing and existing.member != user and not is_admin:
+            return error(f"A Google Meet account with the name '{account_name}' already exists. Please choose a different name.", 400)
+
+        g_settings = frappe.get_single("Google Settings")
+        client_id = g_settings.client_id
+        has_secret = bool(g_settings.get_password("client_secret", raise_exception=False))
+
+        if not client_id or not has_secret:
+            return error("Google OAuth is not configured on the server yet. An administrator must configure Google Client ID and Secret.", 400)
+
+        from lms.lms.utils import get_frontend_url
+        frontend_url = get_frontend_url()
+        final_redirect = redirect_uri or f"{frontend_url}/instructor/settings/integrations"
+
+        state_key = frappe.generate_hash(length=32)
+        try:
+            site_address = frappe.utils.get_request_site_address(full_address=True)
+        except Exception:
+            site_address = frappe.utils.get_url()
+        callback_url = f"{site_address}/api/method/lms.lms.stride_lms.google_meet_callback"
+
+        cache_data = {
+            "account_name": account_name,
+            "user": user,
+            "frontend_redirect": final_redirect,
+            "callback_url": callback_url
+        }
+        frappe.cache.set_value(f"google_meet_oauth_{state_key}", json.dumps(cache_data), expires_in_sec=900)
+
+        scope = "https://www.googleapis.com/auth/calendar"
+        params = {
+            "client_id": client_id,
+            "redirect_uri": callback_url,
+            "response_type": "code",
+            "scope": scope,
+            "access_type": "offline",
+            "prompt": "consent",
+            "include_granted_scopes": "true",
+            "state": state_key
+        }
+        auth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{urllib.parse.urlencode(params)}"
+
+        return success({
+            "auth_url": auth_url,
+            "account_name": account_name,
+            "state": state_key
+        }, "Google authorization URL generated.")
+
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get Google Meet Auth URL Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist(allow_guest=True)
+def google_meet_callback(code=None, state=None, error=None):
+    """
+    OAuth Callback endpoint called by Google after instructor grants permission.
+    Exchanges code for tokens, links Google Calendar and LMS Google Meet Settings,
+    then redirects cleanly back to the frontend Next.js app!
+    """
+    import urllib.parse
+    import json
+    import requests
+
+    from lms.lms.utils import get_frontend_url
+    frontend_url = get_frontend_url()
+    default_redirect = f"{frontend_url}/instructor/settings/integrations"
+
+    if error:
+        redirect_target = f"{default_redirect}?google_error={frappe.as_unicode(error)}"
+        frappe.local.response["type"] = "redirect"
+        frappe.local.response["location"] = redirect_target
+        return
+
+    if not code or not state:
+        redirect_target = f"{default_redirect}?google_error=Missing+authorization+code+or+state"
+        frappe.local.response["type"] = "redirect"
+        frappe.local.response["location"] = redirect_target
+        return
+
+    raw_cache = frappe.cache.get_value(f"google_meet_oauth_{state}")
+    if not raw_cache:
+        redirect_target = f"{default_redirect}?google_error=Authorization+session+expired.+Please+try+again."
+        frappe.local.response["type"] = "redirect"
+        frappe.local.response["location"] = redirect_target
+        return
+
+    cache_data = json.loads(raw_cache)
+    user = cache_data.get("user")
+    account_name = cache_data.get("account_name")
+    frontend_redirect = cache_data.get("frontend_redirect") or default_redirect
+    callback_url = cache_data.get("callback_url")
+
+    try:
+        g_settings = frappe.get_single("Google Settings")
+        client_id = g_settings.client_id
+        client_secret = g_settings.get_password("client_secret", raise_exception=False)
+
+        data = {
+            "code": code,
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "redirect_uri": callback_url,
+            "grant_type": "authorization_code",
+        }
+        r = requests.post("https://oauth2.googleapis.com/token", data=data, timeout=15).json()
+
+        if "error" in r:
+            err_msg = r.get("error_description") or r.get("error")
+            redirect_target = f"{frontend_redirect}?google_error={urllib.parse.quote(str(err_msg))}"
+            frappe.local.response["type"] = "redirect"
+            frappe.local.response["location"] = redirect_target
+            return
+
+        refresh_token = r.get("refresh_token")
+
+        # 1. Create or update Google Calendar for this account
+        cal_name = f"Meet-{account_name}-{user}"
+        cal_doc = None
+        if frappe.db.exists("Google Calendar", cal_name):
+            cal_doc = frappe.get_doc("Google Calendar", cal_name)
+        else:
+            cal_doc = frappe.new_doc("Google Calendar")
+            cal_doc.name = cal_name
+
+        cal_doc.calendar_name = f"{account_name} ({user})"
+        cal_doc.user = user
+        cal_doc.enable = 1
+        cal_doc.push_to_google_calendar = 1
+        cal_doc.pull_from_google_calendar = 0
+        cal_doc.authorization_code = code
+        if refresh_token:
+            cal_doc.refresh_token = refresh_token
+        cal_doc.flags.ignore_permissions = True
+        cal_doc.save(ignore_permissions=True)
+
+        # 2. Create or update LMS Google Meet Settings
+        meet_doc = None
+        if frappe.db.exists("LMS Google Meet Settings", account_name):
+            meet_doc = frappe.get_doc("LMS Google Meet Settings", account_name)
+        else:
+            meet_doc = frappe.new_doc("LMS Google Meet Settings")
+            meet_doc.account_name = account_name
+
+        meet_doc.member = user
+        meet_doc.google_calendar = cal_doc.name
+        meet_doc.enabled = 1
+        meet_doc.save(ignore_permissions=True)
+
+        frappe.db.commit()
+        frappe.clear_cache(doctype="LMS Google Meet Settings")
+        frappe.clear_cache(doctype="Google Calendar")
+
+        frappe.cache.delete_value(f"google_meet_oauth_{state}")
+
+        delimiter = "&" if "?" in frontend_redirect else "?"
+        success_url = f"{frontend_redirect}{delimiter}google_meet=connected&account={urllib.parse.quote(account_name)}"
+        frappe.local.response["type"] = "redirect"
+        frappe.local.response["location"] = success_url
+
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Google Meet Callback Error")
+        redirect_target = f"{frontend_redirect}?google_error={urllib.parse.quote(str(e))}"
+        frappe.local.response["type"] = "redirect"
+        frappe.local.response["location"] = redirect_target
+
+
+@frappe.whitelist()
+def save_google_meet_setting(account_name, enabled=1, name=None):
+    """
+    Update an existing Google Meet setting (enable/disable or rename).
+    """
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return error("Authentication required", 401)
+
+    if not account_name:
+        return error("Account Name is required", 400)
+
+    try:
+        roles = set(frappe.get_roles(user))
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+
+        target_name = name or account_name
+        if not frappe.db.exists("LMS Google Meet Settings", target_name):
+            return error("Google Meet setting not found", 404)
+
+        doc = frappe.get_doc("LMS Google Meet Settings", target_name)
+        if doc.member != user and not is_admin:
+            return error("You do not have permission to edit this account.", 403)
+
+        doc.account_name = account_name
+        doc.enabled = cint(enabled)
+        doc.save(ignore_permissions=True)
+        frappe.db.commit()
+        frappe.clear_cache(doctype="LMS Google Meet Settings")
+
+        return success({
+            "name": doc.name,
+            "account_name": doc.account_name,
+            "enabled": doc.enabled,
+            "member": doc.member,
+            "is_owner": True
+        }, "Google Meet account updated successfully.")
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Save Google Meet Setting Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def delete_google_meet_setting(name):
+    """
+    Disconnect / Delete a Google Meet Account from the frontend.
+    Safely unlinks from any batches using it.
+    """
+    if not name:
+        return error("Google Meet setting name is required", 400)
+
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return error("Authentication required", 401)
+
+    try:
+        if not frappe.db.exists("LMS Google Meet Settings", name):
+            return error("Google Meet setting not found", 404)
+
+        doc = frappe.get_doc("LMS Google Meet Settings", name)
+        roles = set(frappe.get_roles(user))
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+
+        if doc.member != user and not is_admin:
+            return error("You do not have permission to delete this Google Meet account.", 403)
+
+        linked_batches = frappe.get_all("LMS Batch", filters={"google_meet_account": name}, pluck="name")
+        for b in linked_batches:
+            frappe.db.set_value("LMS Batch", b, "google_meet_account", None)
+
+        cal_name = doc.google_calendar
+        frappe.delete_doc("LMS Google Meet Settings", name, force=True, ignore_permissions=True)
+
+        if cal_name and frappe.db.exists("Google Calendar", cal_name):
+            try:
+                frappe.delete_doc("Google Calendar", cal_name, force=True, ignore_permissions=True)
+            except Exception:
+                pass
+
+        frappe.db.commit()
+        frappe.clear_cache(doctype="LMS Google Meet Settings")
+
+        return success({"name": name}, "Google Meet account disconnected successfully.")
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Delete Google Meet Setting Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def get_batch_live_classes(batch, status=None):
+    """
+    Get all live classes scheduled for a specific LMS Batch.
+    """
+    if not batch:
+        return error("Batch is required", 400)
+
+    try:
+        user = frappe.session.user
+        roles = frappe.get_roles(user)
+        is_admin = is_site_administrator(user) or "Moderator" in roles or "Batch Evaluator" in roles
+        is_instructor = can_author_batch(batch, user=user)
+        is_enrolled = frappe.db.exists("LMS Batch Enrollment", {"batch": batch, "member": user})
+
+        if not (is_admin or is_instructor or is_enrolled):
+            return error("You are not authorized to view live classes for this batch.", 403)
+
+        is_manager = is_admin or is_instructor
+
+        docs = frappe.get_all(
+            "LMS Live Class",
+            filters={"batch_name": batch},
+            fields=[
+                "name", "title", "description", "batch_name", "date", "time",
+                "duration", "timezone", "conferencing_provider", "host",
+                "start_url", "join_url", "zoom_account", "google_meet_account",
+                "meeting_id", "uuid", "password", "auto_recording", "attendees",
+                "invite_status", "invite_attempts", "event", "owner", "creation", "modified"
+            ],
+            order_by="date asc, time asc"
+        )
+
+        # Prefetch user attendance for these classes
+        user_attendances = {}
+        if user and user != "Guest":
+            class_names = [d.name for d in docs]
+            if class_names:
+                parts = frappe.get_all(
+                    "LMS Live Class Participant",
+                    filters={"live_class": ["in", class_names], "member": user},
+                    fields=[
+                        "name", "live_class", "member", "member_name",
+                        "member_image", "joined_at", "left_at", "duration"
+                    ]
+                )
+                for p in parts:
+                    p["formatted_joined_at"] = format_time(p.joined_at, "hh:mm a") if p.joined_at else ""
+                    p["formatted_left_at"] = format_time(p.left_at, "hh:mm a") if p.left_at else ""
+                    user_attendances[p.live_class] = p
+
+        formatted_list = []
+        for d in docs:
+            my_att = user_attendances.get(d.name)
+            formatted = _format_live_class_item(d, is_manager=is_manager, my_attendance=my_att)
+            if status:
+                if status.lower() == formatted["status"]:
+                    formatted_list.append(formatted)
+            else:
+                formatted_list.append(formatted)
+
+        return success({
+            "batch": batch,
+            "can_manage": is_manager,
+            "classes": formatted_list,
+            "total": len(formatted_list)
+        }, "Live classes fetched successfully.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get Batch Live Classes")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def get_live_class(name):
+    """
+    Get details of a single LMS Live Class.
+    """
+    if not name:
+        return error("Live class name is required", 400)
+
+    try:
+        if not frappe.db.exists("LMS Live Class", name):
+            return error("Live class not found", 404)
+
+        doc = frappe.get_doc("LMS Live Class", name)
+        user = frappe.session.user
+        roles = frappe.get_roles(user)
+        is_admin = is_site_administrator(user) or "Moderator" in roles or "Batch Evaluator" in roles
+        is_instructor = can_author_batch(doc.batch_name, user=user)
+        is_enrolled = frappe.db.exists("LMS Batch Enrollment", {"batch": doc.batch_name, "member": user})
+
+        if not (is_admin or is_instructor or is_enrolled):
+            return error("You are not authorized to view this live class.", 403)
+
+        is_manager = is_admin or is_instructor
+        formatted = _format_live_class_item(doc, is_manager=is_manager)
+
+        return success(formatted, "Live class details fetched.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get Live Class")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def create_live_class(
+    batch_name,
+    title,
+    date,
+    time,
+    duration=60,
+    timezone="Asia/Kolkata",
+    description=None,
+    conferencing_provider=None,
+    zoom_account=None,
+    google_meet_account=None,
+    auto_recording="No Recording",
+    join_url=None,
+    start_url=None,
+):
+    """
+    Create a new live class for an LMS Batch with Zoom, Google Meet, or Direct Custom URL.
+    """
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        if not can_author_batch(batch_name, user=user):
+            return error("You do not have permission to create a live class for this batch.", 403)
+
+        if not frappe.db.exists("LMS Batch", batch_name):
+            return error("Batch not found", 404)
+
+        batch_doc = frappe.get_doc("LMS Batch", batch_name)
+        provider = conferencing_provider or batch_doc.conferencing_provider or "Zoom"
+        if provider not in ("Zoom", "Google Meet"):
+            if join_url and "meet.google.com" in join_url:
+                provider = "Google Meet"
+            else:
+                provider = "Zoom"
+
+        duration = cint(duration or 60)
+        if duration <= 0:
+            return error("Duration must be a positive integer in minutes.", 400)
+
+        meeting_id = None
+        uuid = None
+        password = None
+
+        if provider == "Zoom" and not join_url:
+            acc = zoom_account or batch_doc.zoom_account
+            if acc:
+                from lms.lms.doctype.lms_batch.lms_batch import authenticate
+                from frappe.utils import format_datetime
+                import requests
+
+                payload = {
+                    "topic": title,
+                    "start_time": format_datetime(f"{date} {time}", "yyyy-MM-ddTHH:mm:ssZ"),
+                    "duration": duration,
+                    "agenda": description,
+                    "timezone": timezone,
+                    "settings": {
+                        "private_meeting": True,
+                        "auto_recording": "none" if auto_recording == "No Recording" else auto_recording.lower(),
+                    },
+                }
+                token = authenticate(acc)
+                headers = {
+                    "Authorization": f"Bearer {token}",
+                    "content-type": "application/json",
+                }
+                resp = requests.post(
+                    "https://api.zoom.us/v2/users/me/meetings", headers=headers, json=payload, timeout=20
+                )
+                if resp.status_code == 201:
+                    zdata = resp.json()
+                    start_url = zdata.get("start_url")
+                    join_url = zdata.get("join_url")
+                    meeting_id = str(zdata.get("id"))
+                    uuid = zdata.get("uuid")
+                    password = zdata.get("password")
+                else:
+                    return error(f"Zoom meeting creation failed ({resp.status_code}): {resp.text}", 400)
+
+        elif provider == "Google Meet" and not join_url:
+            meet_acc = google_meet_account or batch_doc.google_meet_account
+            if meet_acc:
+                from lms.lms.doctype.lms_live_class.lms_live_class import get_live_class_calendar
+                get_live_class_calendar("Google Meet", meet_acc, required=True)
+
+        doc = frappe.new_doc("LMS Live Class")
+        doc.update({
+            "title": title,
+            "description": description or "",
+            "date": date,
+            "time": time,
+            "duration": duration,
+            "timezone": timezone,
+            "batch_name": batch_name,
+            "host": user,
+            "conferencing_provider": provider,
+            "zoom_account": zoom_account or batch_doc.zoom_account if provider == "Zoom" else None,
+            "google_meet_account": google_meet_account or batch_doc.google_meet_account if provider == "Google Meet" else None,
+            "auto_recording": auto_recording or "No Recording",
+            "start_url": start_url or join_url or "",
+            "join_url": join_url or "",
+            "meeting_id": meeting_id,
+            "uuid": uuid,
+            "password": password,
+        })
+
+        doc.insert()
+        frappe.db.commit()
+
+        formatted = _format_live_class_item(doc, is_manager=True)
+        return success(formatted, "Live class created successfully.")
+
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Create LMS Live Class Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def update_live_class(
+    name,
+    title=None,
+    description=None,
+    date=None,
+    time=None,
+    duration=None,
+    timezone=None,
+    auto_recording=None,
+    join_url=None,
+    start_url=None,
+):
+    """
+    Update an existing live class (reschedule, update link/details).
+    """
+    if not name:
+        return error("Live class name is required", 400)
+
+    try:
+        user = frappe.session.user
+        if not frappe.db.exists("LMS Live Class", name):
+            return error("Live class not found", 404)
+
+        doc = frappe.get_doc("LMS Live Class", name)
+        if not can_author_batch(doc.batch_name, user=user):
+            return error("You do not have permission to update this live class.", 403)
+
+        if title is not None:
+            doc.title = title
+        if description is not None:
+            doc.description = description
+        if date is not None:
+            doc.date = date
+        if time is not None:
+            doc.time = time
+        if duration is not None:
+            doc.duration = cint(duration)
+        if timezone is not None:
+            doc.timezone = timezone
+        if auto_recording is not None:
+            doc.auto_recording = auto_recording
+        if join_url is not None:
+            doc.join_url = join_url
+        if start_url is not None:
+            doc.start_url = start_url
+
+        doc.save()
+        frappe.db.commit()
+
+        formatted = _format_live_class_item(doc, is_manager=True)
+        return success(formatted, "Live class updated successfully.")
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Update LMS Live Class Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def delete_live_class(name, reason=None):
+    """
+    Delete a live class and send cancellation notifications.
+    """
+    if not name:
+        return error("Live class name is required", 400)
+
+    try:
+        user = frappe.session.user
+        if not frappe.db.exists("LMS Live Class", name):
+            return error("Live class not found", 404)
+
+        doc = frappe.get_doc("LMS Live Class", name)
+        if not can_author_batch(doc.batch_name, user=user):
+            return error("You do not have permission to delete this live class.", 403)
+
+        doc.notify_rescheduled_or_cancelled(action_type="Cancelled", reason=reason)
+        frappe.delete_doc("LMS Live Class", name, force=True, ignore_permissions=True)
+        frappe.db.commit()
+
+        return success({"name": name}, "Live class deleted successfully.")
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Delete LMS Live Class Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def get_live_class_attendance(live_class):
+    """
+    Get logged attendance records, full batch roster, and attendance analytics for a live class.
+    Accessible to instructors/admins (full roster) and enrolled students (own status + summary).
+    """
+    if not live_class:
+        return error("Live class is required", 400)
+
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        if not frappe.db.exists("LMS Live Class", live_class):
+            return error("Live class not found", 404)
+
+        class_doc = frappe.get_doc("LMS Live Class", live_class)
+        batch_name = class_doc.batch_name
+
+        roles = set(frappe.get_roles(user))
+        is_instructor = bool(roles.intersection({"Administrator", "System Manager", "Moderator"})) or can_author_batch(batch_name, user=user)
+        is_enrolled = frappe.db.exists("LMS Batch Enrollment", {"batch": batch_name, "member": user})
+
+        if not (is_instructor or is_enrolled):
+            return error("You do not have permission to view attendance for this class.", 403)
+
+        participants = frappe.get_all(
+            "LMS Live Class Participant",
+            filters={"live_class": live_class},
+            fields=[
+                "name", "member", "member_name", "member_image",
+                "member_username", "joined_at", "left_at", "duration"
+            ],
+            order_by="joined_at asc"
+        )
+
+        my_attendance = None
+        for p in participants:
+            p["formatted_joined_at"] = format_time(p.joined_at, "hh:mm a") if p.joined_at else ""
+            p["formatted_left_at"] = format_time(p.left_at, "hh:mm a") if p.left_at else ""
+            if p.member == user:
+                my_attendance = p
+
+        # Get total enrolled students in batch
+        enrolled_members = frappe.get_all(
+            "LMS Batch Enrollment",
+            filters={"batch": batch_name},
+            fields=["member", "member_name", "member_image"],
+            order_by="member_name asc"
+        )
+        total_enrolled = len(enrolled_members)
+        total_attendees = len(participants)
+        attendance_rate = round((total_attendees / total_enrolled * 100), 1) if total_enrolled > 0 else 0
+
+        # Build full roster with attendance status for instructors
+        participant_map = {p.member: p for p in participants}
+        enrolled_roster = []
+        if is_instructor:
+            for em in enrolled_members:
+                part = participant_map.get(em.member)
+                enrolled_roster.append({
+                    "member": em.member,
+                    "member_name": em.member_name or em.member,
+                    "member_image": em.member_image,
+                    "is_present": bool(part),
+                    "participant_name": part.get("name") if part else None,
+                    "duration": part.get("duration") if part else 0,
+                    "joined_at": part.get("joined_at") if part else None,
+                    "formatted_joined_at": part.get("formatted_joined_at") if part else None,
+                })
+
+        return success({
+            "live_class": live_class,
+            "title": class_doc.title,
+            "date": str(class_doc.date) if class_doc.date else "",
+            "time": str(class_doc.time) if class_doc.time else "",
+            "duration": class_doc.duration,
+            "conferencing_provider": class_doc.conferencing_provider,
+            "total_attendees": total_attendees,
+            "total_enrolled": total_enrolled,
+            "attendance_rate": attendance_rate,
+            "participants": participants,
+            "enrolled_roster": enrolled_roster,
+            "my_attendance": my_attendance,
+            "is_instructor": is_instructor,
+        }, "Attendance records fetched.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get Live Class Attendance Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def record_live_class_join(live_class):
+    """
+    Called when a student clicks 'Join Class'.
+    Records participant attendance seamlessly for ALL providers (Free Zoom, Google Meet, Custom URL).
+    Idempotent: updates existing participant rather than creating duplicates.
+    """
+    if not live_class:
+        return error("Live class is required", 400)
+
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        if not frappe.db.exists("LMS Live Class", live_class):
+            return error("Live class not found", 404)
+
+        class_doc = frappe.get_doc("LMS Live Class", live_class)
+        batch_name = class_doc.batch_name
+
+        roles = set(frappe.get_roles(user))
+        is_instructor = bool(roles.intersection({"Administrator", "System Manager", "Moderator"})) or can_author_batch(batch_name, user=user)
+        is_enrolled = frappe.db.exists("LMS Batch Enrollment", {"batch": batch_name, "member": user})
+
+        if not (is_instructor or is_enrolled):
+            return error("You must be enrolled in this batch to join and record attendance.", 403)
+
+        now = frappe.utils.now_datetime()
+        class_duration = cint(class_doc.duration) or 60
+
+        # Check if participant already recorded
+        existing_name = frappe.db.get_value(
+            "LMS Live Class Participant",
+            {"live_class": live_class, "member": user},
+            "name"
+        )
+
+        if existing_name:
+            part = frappe.get_doc("LMS Live Class Participant", existing_name)
+            part.left_at = now
+            part.save(ignore_permissions=True)
+            frappe.db.commit()
+            return success({
+                "participant": part.name,
+                "already_recorded": True,
+                "join_url": class_doc.join_url or class_doc.start_url or "",
+                "live_class": live_class
+            }, "Attendance confirmed. Rejoining live session.")
+
+        # Create new participant entry
+        part = frappe.new_doc("LMS Live Class Participant")
+        part.live_class = live_class
+        part.member = user
+        part.joined_at = now
+        part.left_at = now
+        part.duration = class_duration
+        part.insert(ignore_permissions=True)
+
+        # Update parent class attendee count atomically
+        total_count = frappe.db.count("LMS Live Class Participant", {"live_class": live_class})
+        frappe.db.set_value("LMS Live Class", live_class, "attendees", total_count)
+        frappe.db.commit()
+
+        return success({
+            "participant": part.name,
+            "already_recorded": False,
+            "join_url": class_doc.join_url or class_doc.start_url or "",
+            "live_class": live_class
+        }, "Attendance recorded successfully. Joining live session.")
+
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Record Live Class Join Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def mark_live_class_attendance(live_class, member, status="Present", duration=None):
+    """
+    Instructor/Admin endpoint to manually mark a student as Present or Absent.
+    """
+    if not live_class or not member:
+        return error("Live class and member email are required", 400)
+
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        if not frappe.db.exists("LMS Live Class", live_class):
+            return error("Live class not found", 404)
+
+        class_doc = frappe.get_doc("LMS Live Class", live_class)
+        batch_name = class_doc.batch_name
+
+        roles = set(frappe.get_roles(user))
+        is_instructor = bool(roles.intersection({"Administrator", "System Manager", "Moderator"})) or can_author_batch(batch_name, user=user)
+        if not is_instructor:
+            return error("You do not have permission to manage attendance for this batch.", 403)
+
+        if not frappe.db.exists("User", member):
+            return error(f"User '{member}' not found", 404)
+
+        existing_name = frappe.db.get_value(
+            "LMS Live Class Participant",
+            {"live_class": live_class, "member": member},
+            "name"
+        )
+
+        if status.lower() in ("absent", "remove", "0"):
+            if existing_name:
+                frappe.delete_doc("LMS Live Class Participant", existing_name, force=True, ignore_permissions=True)
+                total_count = frappe.db.count("LMS Live Class Participant", {"live_class": live_class})
+                frappe.db.set_value("LMS Live Class", live_class, "attendees", total_count)
+                frappe.db.commit()
+            return success({
+                "member": member,
+                "is_present": False,
+                "total_attendees": frappe.db.count("LMS Live Class Participant", {"live_class": live_class})
+            }, f"Marked {member} as absent.")
+
+        # Status is Present
+        duration_mins = cint(duration) or cint(class_doc.duration) or 60
+        now = frappe.utils.now_datetime()
+
+        if existing_name:
+            part = frappe.get_doc("LMS Live Class Participant", existing_name)
+            part.duration = duration_mins
+            part.save(ignore_permissions=True)
+        else:
+            part = frappe.new_doc("LMS Live Class Participant")
+            part.live_class = live_class
+            part.member = member
+            part.joined_at = now
+            part.left_at = now
+            part.duration = duration_mins
+            part.insert(ignore_permissions=True)
+
+        total_count = frappe.db.count("LMS Live Class Participant", {"live_class": live_class})
+        frappe.db.set_value("LMS Live Class", live_class, "attendees", total_count)
+        frappe.db.commit()
+
+        return success({
+            "member": member,
+            "is_present": True,
+            "participant_name": part.name,
+            "duration": duration_mins,
+            "total_attendees": total_count
+        }, f"Marked {member} as present.")
+
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Mark Live Class Attendance Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def bulk_mark_live_class_attendance(live_class, attendees):
+    """
+    Bulk mark attendance for multiple students.
+    attendees: list of dicts [{'member': '...', 'status': 'Present'|'Absent', 'duration': 60}]
+    """
+    if not live_class or not attendees:
+        return error("Live class and attendees list are required", 400)
+
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        class_doc = frappe.get_doc("LMS Live Class", live_class)
+        batch_name = class_doc.batch_name
+
+        roles = set(frappe.get_roles(user))
+        is_instructor = bool(roles.intersection({"Administrator", "System Manager", "Moderator"})) or can_author_batch(batch_name, user=user)
+        if not is_instructor:
+            return error("You do not have permission to manage attendance for this batch.", 403)
+
+        if isinstance(attendees, str):
+            attendees = frappe.parse_json(attendees)
+
+        updated_count = 0
+        default_duration = cint(class_doc.duration) or 60
+        now = frappe.utils.now_datetime()
+
+        for item in attendees:
+            m = item.get("member")
+            st = str(item.get("status", "Present")).lower()
+            dur = cint(item.get("duration")) or default_duration
+
+            if not m or not frappe.db.exists("User", m):
+                continue
+
+            existing = frappe.db.get_value("LMS Live Class Participant", {"live_class": live_class, "member": m}, "name")
+
+            if st in ("absent", "0"):
+                if existing:
+                    frappe.delete_doc("LMS Live Class Participant", existing, force=True, ignore_permissions=True)
+                    updated_count += 1
+            else:
+                if existing:
+                    p = frappe.get_doc("LMS Live Class Participant", existing)
+                    p.duration = dur
+                    p.save(ignore_permissions=True)
+                else:
+                    p = frappe.new_doc("LMS Live Class Participant")
+                    p.live_class = live_class
+                    p.member = m
+                    p.joined_at = now
+                    p.left_at = now
+                    p.duration = dur
+                    p.insert(ignore_permissions=True)
+                updated_count += 1
+
+        total_count = frappe.db.count("LMS Live Class Participant", {"live_class": live_class})
+        frappe.db.set_value("LMS Live Class", live_class, "attendees", total_count)
+        frappe.db.commit()
+
+        return success({
+            "live_class": live_class,
+            "processed": updated_count,
+            "total_attendees": total_count
+        }, f"Successfully updated attendance for {updated_count} students.")
+
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Bulk Mark Live Class Attendance Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def remove_live_class_participant(name):
+    """
+    Delete an individual participant record.
+    """
+    if not name:
+        return error("Participant ID is required", 400)
+
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        if not frappe.db.exists("LMS Live Class Participant", name):
+            return error("Participant record not found", 404)
+
+        part = frappe.get_doc("LMS Live Class Participant", name)
+        live_class = part.live_class
+        batch_name = frappe.db.get_value("LMS Live Class", live_class, "batch_name")
+
+        roles = set(frappe.get_roles(user))
+        is_instructor = bool(roles.intersection({"Administrator", "System Manager", "Moderator"})) or can_author_batch(batch_name, user=user)
+        if not is_instructor:
+            return error("Permission denied", 403)
+
+        frappe.delete_doc("LMS Live Class Participant", name, force=True, ignore_permissions=True)
+        total_count = frappe.db.count("LMS Live Class Participant", {"live_class": live_class})
+        frappe.db.set_value("LMS Live Class", live_class, "attendees", total_count)
+        frappe.db.commit()
+
+        return success({"name": name, "live_class": live_class, "total_attendees": total_count}, "Participant removed.")
+
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error(frappe.get_traceback(), "Remove Live Class Participant Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def export_live_class_attendance(live_class):
+    """
+    Export attendance roster as CSV data.
+    """
+    if not live_class:
+        return error("Live class is required", 400)
+
+    try:
+        user = frappe.session.user
+        if not frappe.db.exists("LMS Live Class", live_class):
+            return error("Live class not found", 404)
+
+        batch_name = frappe.db.get_value("LMS Live Class", live_class, "batch_name")
+        roles = set(frappe.get_roles(user))
+        is_instructor = bool(roles.intersection({"Administrator", "System Manager", "Moderator"})) or can_author_batch(batch_name, user=user)
+        if not is_instructor:
+            return error("Permission denied", 403)
+
+        participants = frappe.get_all(
+            "LMS Live Class Participant",
+            filters={"live_class": live_class},
+            fields=["member", "member_name", "joined_at", "left_at", "duration"],
+            order_by="joined_at asc"
+        )
+
+        import csv
+        import io
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["Student Email", "Student Name", "Joined At", "Left At", "Duration (Minutes)"])
+
+        for p in participants:
+            writer.writerow([
+                p.member,
+                p.member_name or "",
+                str(p.joined_at) if p.joined_at else "",
+                str(p.left_at) if p.left_at else "",
+                p.duration or 0
+            ])
+
+        return success({
+            "csv_data": output.getvalue(),
+            "filename": f"attendance_{live_class}.csv",
+            "total_records": len(participants)
+        }, "Attendance CSV exported.")
+
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Export Attendance Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def sync_live_class_attendance(live_class):
+    """
+    Sync attendance on-demand from Zoom API for past meeting.
+    """
+    if not live_class:
+        return error("Live class is required", 400)
+
+    try:
+        user = frappe.session.user
+        doc = frappe.get_doc("LMS Live Class", live_class)
+        if not can_author_batch(doc.batch_name, user=user):
+            return error("You do not have permission to sync attendance for this class.", 403)
+
+        if doc.conferencing_provider != "Zoom" or not doc.uuid or not doc.zoom_account:
+            return error("Attendance sync is only available for Zoom cloud sessions with a valid meeting UUID.", 400)
+
+        from lms.lms.doctype.lms_live_class.lms_live_class import get_attendance, create_attendance, update_attendees_count
+
+        attendance_data = get_attendance(doc)
+        create_attendance(doc, attendance_data)
+        update_attendees_count(doc, attendance_data)
+        frappe.db.commit()
+
+        return success({
+            "live_class": live_class,
+            "attendees_synced": len(attendance_data)
+        }, f"Attendance synced successfully ({len(attendance_data)} participants).")
+    except Exception as e:
+        frappe.db.rollback()
+        err_str = str(e)
+        if "Only available for Paid" in err_str or "ZMP account" in err_str:
+            return error("Zoom attendance sync requires a Zoom Pro or Paid account. Meeting scheduling and joining are fully functional on Free accounts.", 402)
+        frappe.log_error(frappe.get_traceback(), "Sync Live Class Attendance Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def retry_live_class_invites(live_class):
+    """
+    Retry sending calendar invites for a live class whose invites failed.
+    """
+    if not live_class:
+        return error("Live class is required", 400)
+
+    try:
+        user = frappe.session.user
+        doc = frappe.get_doc("LMS Live Class", live_class)
+        if not can_author_batch(doc.batch_name, user=user):
+            return error("Permission denied", 403)
+
+        from lms.lms.doctype.lms_live_class.lms_live_class import send_learner_invites
+        sent = send_learner_invites(live_class)
+        frappe.db.commit()
+
+        if sent:
+            return success({"sent": True}, "Calendar invites sent successfully.")
+        else:
+            return error("Failed to send calendar invites. Please check calendar connection.", 400)
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Retry Live Class Invites Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def get_my_live_classes(limit=10):
+    """
+    Get upcoming live classes for batches the logged-in student is enrolled in.
+    """
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        batches = frappe.get_all(
+            "LMS Batch Enrollment",
+            filters={"member": user},
+            order_by="creation desc",
+            pluck="batch",
+        )
+        if not batches:
+            return success([], "No enrolled batches found.")
+
+        docs = frappe.get_all(
+            "LMS Live Class",
+            filters={
+                "date": [">=", nowdate()],
+                "batch_name": ["in", batches],
+            },
+            fields=[
+                "name", "title", "description", "batch_name", "date", "time",
+                "duration", "timezone", "conferencing_provider", "host",
+                "join_url", "owner", "attendees", "creation", "modified"
+            ],
+            limit=cint(limit or 10),
+            order_by="date asc, time asc",
+        )
+
+        user_attendances = {}
+        if docs:
+            c_names = [d.name for d in docs]
+            parts = frappe.get_all(
+                "LMS Live Class Participant",
+                filters={"live_class": ["in", c_names], "member": user},
+                fields=["name", "live_class", "member", "member_name", "member_image", "joined_at", "left_at", "duration"]
+            )
+            for p in parts:
+                p["formatted_joined_at"] = format_time(p.joined_at, "hh:mm a") if p.joined_at else ""
+                p["formatted_left_at"] = format_time(p.left_at, "hh:mm a") if p.left_at else ""
+                user_attendances[p.live_class] = p
+
+        formatted_list = []
+        for d in docs:
+            my_att = user_attendances.get(d.name)
+            formatted = _format_live_class_item(d, is_manager=False, my_attendance=my_att)
+            batch_courses = frappe.get_all(
+                "Batch Course",
+                filters={"parent": d.batch_name, "parenttype": "LMS Batch"},
+                fields=["course"],
+                limit=1
+            )
+            if batch_courses and batch_courses[0].course:
+                formatted["course_title"] = frappe.db.get_value("LMS Course", batch_courses[0].course, "title") or formatted["batch_title"]
+            else:
+                formatted["course_title"] = formatted["batch_title"]
+            formatted_list.append(formatted)
+
+        return success(formatted_list, "Student upcoming live classes fetched.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get My Live Classes Error")
+        return error(str(e), 500)
+
+
+@frappe.whitelist()
+def get_admin_live_classes(limit=10):
+    """
+    Get upcoming live classes to host for batches the user instructs or manages.
+    """
+    try:
+        user = frappe.session.user
+        if not user or user == "Guest":
+            return error("Authentication required", 401)
+
+        roles = frappe.get_roles(user)
+        is_moderator = is_site_administrator(user) or "Moderator" in roles or "System Manager" in roles
+
+        if is_moderator:
+            docs = frappe.get_all(
+                "LMS Live Class",
+                filters={"date": [">=", nowdate()]},
+                fields=[
+                    "name", "title", "description", "batch_name", "date", "time",
+                    "duration", "timezone", "conferencing_provider", "host",
+                    "start_url", "join_url", "zoom_account", "google_meet_account",
+                    "meeting_id", "uuid", "password", "auto_recording", "attendees",
+                    "invite_status", "invite_attempts", "event", "owner", "creation", "modified"
+                ],
+                limit=cint(limit or 10),
+                order_by="date asc, time asc",
+            )
+        else:
+            batches = frappe.get_all(
+                "Course Instructor",
+                filters={"instructor": user, "parenttype": "LMS Batch"},
+                pluck="parent"
+            )
+            if not batches:
+                # Also check batches owned or hosted
+                batches = frappe.get_all(
+                    "LMS Live Class",
+                    filters={"host": user},
+                    pluck="batch_name"
+                )
+
+            if not batches:
+                return success([], "No instructor batches found.")
+
+            docs = frappe.get_all(
+                "LMS Live Class",
+                filters={
+                    "date": [">=", nowdate()],
+                    "batch_name": ["in", list(set(batches))],
+                },
+                fields=[
+                    "name", "title", "description", "batch_name", "date", "time",
+                    "duration", "timezone", "conferencing_provider", "host",
+                    "start_url", "join_url", "zoom_account", "google_meet_account",
+                    "meeting_id", "uuid", "password", "auto_recording", "attendees",
+                    "invite_status", "invite_attempts", "event", "owner", "creation", "modified"
+                ],
+                limit=cint(limit or 10),
+                order_by="date asc, time asc",
+            )
+
+        formatted_list = [_format_live_class_item(d, is_manager=True) for d in docs]
+        return success(formatted_list, "Instructor upcoming live classes fetched.")
+    except Exception as e:
+        frappe.log_error(frappe.get_traceback(), "Get Admin Live Classes Error")
+        return error(str(e), 500)
+
 
 # ============================================================
 # ENROLLMENT
@@ -2509,6 +4332,7 @@ def create_question(
     explanation_3=None,
     option_4=None,
     is_correct_4=0,
+    marks=0,
     explanation_4=None,
     possibility_1=None,
     possibility_2=None,
@@ -2596,6 +4420,7 @@ def create_question(
             "question": question,
             "type": type,
             "multiple": int(multiple),
+            "marks":marks,
 
             "option_1": option_1,
             "is_correct_1": int(is_correct_1),
@@ -2642,7 +4467,8 @@ def create_question(
 def get_questions(
     page=1,
     page_size=20,
-    question_type=None
+    question_type=None,
+    user=None
 ):
     try:
         page = int(page)
@@ -2660,6 +4486,10 @@ def get_questions(
         start = (page - 1) * page_size
 
         filters = {}
+        if user:
+            filters={
+                "owner":user
+            }
 
         if question_type:
             filters["type"] = question_type
@@ -3744,26 +5574,36 @@ def get_checkout_summary(item_type, item_id, coupon_code=None, country=None):
         ))
 
         saved_address = _get_saved_address(member) if not is_guest else {}
-        total = flt(summary.get("amount", 0))
-        gst   = flt(summary.get("gst_applied", 0))
-        total_with_gst = total + gst if gst else total
+        # Courses and batches are TAX-INCLUSIVE.
+        # Total payable is the post-discount price. GST is already included inside it.
+        total_payable = max(0.0, flt(summary.get("amount", 0)))
+        original_amt  = flt(summary.get("original_amount", 0))
+        discount_amt  = flt(summary.get("discount_amount", 0))
+        gst_included  = flt(summary.get("gst_applied", 0))
+        currency      = summary.get("currency", "INR")
+
+        if not gst_included and total_payable > 0 and currency == "INR":
+            apply_gst_setting = frappe.db.get_single_value("LMS Settings", "apply_gst")
+            if apply_gst_setting:
+                base = round(total_payable / 1.18, 2)
+                gst_included = round(total_payable - base, 2)
 
         return success({
             "item_type": item_type,
             "item_id": item_id,
             "doctype": doctype,
             "title": summary.get("title", ""),
-            "currency": summary.get("currency", "INR"),
-            "original_amount": flt(summary.get("original_amount", 0)),
-            "original_amount_formatted": summary.get("original_amount_formatted", ""),
-            "discount_amount": flt(summary.get("discount_amount", 0)),
-            "discount_amount_formatted": summary.get("discount_amount_formatted", ""),
-            "gst_applied": gst,
-            "gst_amount_formatted": summary.get("gst_amount_formatted", ""),
-            "amount": total,
-            "total_amount": total_with_gst,
-            "total_amount_formatted": fmt_money(total_with_gst, 0, summary.get("currency", "INR")),
-            "is_free": total_with_gst <= 0,
+            "currency": currency,
+            "original_amount": original_amt,
+            "original_amount_formatted": summary.get("original_amount_formatted") or fmt_money(original_amt, 0, currency),
+            "discount_amount": discount_amt,
+            "discount_amount_formatted": summary.get("discount_amount_formatted") or (fmt_money(discount_amt, 0, currency) if discount_amt else ""),
+            "gst_applied": gst_included,
+            "gst_amount_formatted": fmt_money(gst_included, 0, currency),
+            "amount": total_payable,
+            "total_amount": total_payable,
+            "total_amount_formatted": fmt_money(total_payable, 0, currency),
+            "is_free": total_payable <= 0,
             "coupon": summary.get("coupon"),
             "saved_address": saved_address,
         }, "Checkout summary fetched successfully")
@@ -3795,12 +5635,29 @@ def validate_coupon_for_item(item_type, item_id, coupon_code):
             coupon=coupon_code,
         ))
 
+        total_amt = max(0.0, flt(summary.get("amount", 0)))
+        orig_amt  = flt(summary.get("original_amount", 0))
+        disc_amt  = flt(summary.get("discount_amount", 0))
+        gst_inc   = flt(summary.get("gst_applied", 0))
+        currency  = summary.get("currency", "INR")
+
+        if not gst_inc and total_amt > 0 and currency == "INR":
+            apply_gst_setting = frappe.db.get_single_value("LMS Settings", "apply_gst")
+            if apply_gst_setting:
+                base = round(total_amt / 1.18, 2)
+                gst_inc = round(total_amt - base, 2)
+
         return success({
-            "original_amount": flt(summary.get("original_amount", 0)),
-            "discount_amount": flt(summary.get("discount_amount", 0)),
-            "discount_amount_formatted": summary.get("discount_amount_formatted", ""),
-            "amount": flt(summary.get("amount", 0)),
-            "currency": summary.get("currency", "INR"),
+            "original_amount": orig_amt,
+            "original_amount_formatted": summary.get("original_amount_formatted") or fmt_money(orig_amt, 0, currency),
+            "discount_amount": disc_amt,
+            "discount_amount_formatted": summary.get("discount_amount_formatted") or fmt_money(disc_amt, 0, currency),
+            "gst_applied": gst_inc,
+            "gst_amount_formatted": fmt_money(gst_inc, 0, currency),
+            "amount": total_amt,
+            "total_amount": total_amt,
+            "total_amount_formatted": fmt_money(total_amt, 0, currency),
+            "currency": currency,
             "coupon": summary.get("coupon"),
         }, "Coupon validated successfully")
 
@@ -3817,7 +5674,7 @@ def initiate_payment(item_type, item_id, address, coupon_code=None, country=None
     Step 1 of payment checkout.
 
     - Saves billing address (upsert).
-    - Computes final amount (coupon + GST).
+    - Computes final amount (coupon discount applied, tax-inclusive).
     - If total <= 0  →  enrolls immediately, returns is_free=true.
     - If total >  0  →  creates Razorpay order + LMS Payment record,
                         returns order details for Razorpay JS SDK.
@@ -3871,7 +5728,14 @@ def initiate_payment(item_type, item_id, address, coupon_code=None, country=None
         gst_applied     = flt(summary.get("gst_applied", 0))
         currency        = summary.get("currency", "INR")
         coupon_name     = summary.get("coupon")
-        total_amount    = base_amount + gst_applied if gst_applied else base_amount
+        # Prices are TAX-INCLUSIVE: total charged is the post-discount payable amount
+        total_amount    = max(0.0, base_amount)
+
+        if not gst_applied and total_amount > 0 and currency == "INR":
+            apply_gst_setting = frappe.db.get_single_value("LMS Settings", "apply_gst")
+            if apply_gst_setting:
+                base = round(total_amount / 1.18, 2)
+                gst_applied = round(total_amount - base, 2)
 
         # save address and create LMS Payment
         address_name = _save_billing_address(address_data, member)
@@ -3881,11 +5745,11 @@ def initiate_payment(item_type, item_id, address, coupon_code=None, country=None
             address_data=address_data,
             doctype=doctype,
             docname=item_id,
-            amount=base_amount,
+            amount=total_amount,
             original_amount=original_amount,
             currency=currency,
             discount_amount=discount_amount,
-            amount_with_gst=gst_applied,
+            amount_with_gst=total_amount,
             coupon=coupon_name,
             coupon_code=coupon_code if coupon_name else None,
             payment_for_certificate=1 if item_type == "certificate" else 0,
@@ -4283,7 +6147,7 @@ def get_batch_with_enrollment(name):
 
 
 @frappe.whitelist()
-def get_courses_with_enrollment(published=1, limit=20, offset=0):
+def get_courses_with_enrollment(published=1, limit=20, offset=0,user=None):
     """List courses with pricing + enrollment status for the logged-in user."""
     try:
         member = frappe.session.user
@@ -4294,6 +6158,9 @@ def get_courses_with_enrollment(published=1, limit=20, offset=0):
         is_privileged = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Course Creator"}))
 
         filters = {}
+        if user:
+            filters["owner"] = user
+
         if not is_privileged:
             # Regular students and guests should only ever see published courses
             filters["published"] = 1
@@ -4341,7 +6208,7 @@ def get_courses_with_enrollment(published=1, limit=20, offset=0):
 
 
 @frappe.whitelist()
-def get_batches_with_enrollment(published=1, limit=20, offset=0):
+def get_batches_with_enrollment(published=1, limit=20, offset=0, user=None):
     """List batches with pricing, seat count, and enrollment status."""
     try:
         member = frappe.session.user
@@ -4352,6 +6219,9 @@ def get_batches_with_enrollment(published=1, limit=20, offset=0):
         is_privileged = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Course Creator"}))
 
         filters = {}
+        if user:
+            filters["owner"] = user
+
         if not is_privileged:
             filters["published"] = 1
         elif published is not None and str(published).lower() in ("all", "-1"):
@@ -5674,6 +7544,9 @@ def _build_student_payment_slip_html(pay):
     disc_amt = flt(getattr(pay, "discount_amount", 0) or 0)
     paid_amt = flt(pay.amount or 0)
     tax_amt  = flt(getattr(pay, "amount_with_gst", 0) or 0)
+    if (tax_amt <= 0 or tax_amt >= paid_amt) and paid_amt > 0:
+        base_amt = round(paid_amt / 1.18, 2)
+        tax_amt  = round(paid_amt - base_amt, 2)
     coupon   = getattr(pay, "coupon_code", None)
 
     phone_html = f"Phone: {phone}<br>" if phone else ""
@@ -5692,7 +7565,7 @@ def _build_student_payment_slip_html(pay):
     tax_row = ""
     if tax_amt > 0:
         tax_row = f"""<tr>
-            <td class="calc-label">Taxes / GST:</td>
+            <td class="calc-label">GST / Taxes (18% Included):</td>
             <td class="calc-val">&#8377; {tax_amt:,.2f}</td>
           </tr>"""
 

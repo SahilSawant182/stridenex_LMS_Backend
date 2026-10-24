@@ -3017,6 +3017,8 @@ def get_my_live_classes():
 		order_by="creation desc",
 		pluck="batch",
 	)
+	if not batches:
+		return []
 
 	live_class_details = frappe.get_all(
 		"LMS Live Class",
@@ -3032,19 +3034,24 @@ def get_my_live_classes():
 			"date",
 			"duration",
 			"attendees",
-			"start_url",
 			"join_url",
+			"batch_name",
+			"host",
+			"conferencing_provider",
 			"owner",
 		],
-		limit=2,
-		order_by="date",
+		limit=10,
+		order_by="date asc, time asc",
 	)
 
-	if len(live_class_details):
-		for live_class in live_class_details:
-			live_class.course_title = frappe.db.get_value("LMS Course", live_class.course, "title")
-
-			my_live_classes.append(live_class)
+	for live_class in live_class_details:
+		live_class.batch_title = frappe.db.get_value("LMS Batch", live_class.batch_name, "title") or live_class.batch_name
+		batch_courses = frappe.get_all("Batch Course", {"parent": live_class.batch_name, "parenttype": "LMS Batch"}, ["course"], limit=1)
+		if batch_courses and batch_courses[0].course:
+			live_class.course_title = frappe.db.get_value("LMS Course", batch_courses[0].course, "title") or live_class.batch_title
+		else:
+			live_class.course_title = live_class.batch_title
+		my_live_classes.append(live_class)
 
 	return my_live_classes
 
@@ -3112,32 +3119,69 @@ def get_created_batches():
 
 @frappe.whitelist()
 def get_admin_live_classes():
-	CourseInstructor = frappe.qb.DocType("Course Instructor")
-	LMSLiveClass = frappe.qb.DocType("LMS Live Class")
+	roles = frappe.get_roles()
+	is_moderator = "Moderator" in roles or "System Manager" in roles
 
-	query = (
-		frappe.qb.from_(CourseInstructor)
-		.join(LMSLiveClass)
-		.on(CourseInstructor.parent == LMSLiveClass.batch_name)
-		.select(
-			LMSLiveClass.name,
-			LMSLiveClass.title,
-			LMSLiveClass.description,
-			LMSLiveClass.time,
-			LMSLiveClass.date,
-			LMSLiveClass.duration,
-			LMSLiveClass.attendees,
-			LMSLiveClass.start_url,
-			LMSLiveClass.join_url,
-			LMSLiveClass.owner,
+	if is_moderator:
+		classes = frappe.get_all(
+			"LMS Live Class",
+			filters={"date": [">=", getdate()]},
+			fields=[
+				"name",
+				"title",
+				"description",
+				"time",
+				"date",
+				"duration",
+				"attendees",
+				"start_url",
+				"join_url",
+				"batch_name",
+				"host",
+				"owner",
+				"conferencing_provider",
+			],
+			order_by="date asc, time asc",
+			limit=10,
 		)
-		.where(CourseInstructor.instructor == frappe.session.user)
-		.where(LMSLiveClass.date >= getdate())
-		.orderby(LMSLiveClass.date, order=frappe.qb.asc)
-		.limit(4)
-	)
-	results = query.run(as_dict=True)
-	return results
+	else:
+		CourseInstructor = frappe.qb.DocType("Course Instructor")
+		LMSLiveClass = frappe.qb.DocType("LMS Live Class")
+
+		query = (
+			frappe.qb.from_(CourseInstructor)
+			.join(LMSLiveClass)
+			.on(CourseInstructor.parent == LMSLiveClass.batch_name)
+			.select(
+				LMSLiveClass.name,
+				LMSLiveClass.title,
+				LMSLiveClass.description,
+				LMSLiveClass.time,
+				LMSLiveClass.date,
+				LMSLiveClass.duration,
+				LMSLiveClass.attendees,
+				LMSLiveClass.start_url,
+				LMSLiveClass.join_url,
+				LMSLiveClass.batch_name,
+				LMSLiveClass.host,
+				LMSLiveClass.owner,
+			)
+			.where(CourseInstructor.instructor == frappe.session.user)
+			.where(LMSLiveClass.date >= getdate())
+			.orderby(LMSLiveClass.date, order=frappe.qb.asc)
+			.limit(10)
+		)
+		classes = query.run(as_dict=True)
+
+	for cls in classes:
+		b_name = cls.get("batch_name") if isinstance(cls, dict) else getattr(cls, "batch_name", None)
+		b_title = frappe.db.get_value("LMS Batch", b_name, "title") if b_name else ""
+		if isinstance(cls, dict):
+			cls["batch_title"] = b_title or b_name
+		else:
+			cls.batch_title = b_title or b_name
+
+	return classes
 
 
 @frappe.whitelist()
@@ -3690,7 +3734,9 @@ def set_system_preferences(language: str = None, time_zone: str = None):
 		frappe.db.set_single_value("System Settings", "time_zone", time_zone)
 
 	frappe.clear_cache()
-	
+
+
+@frappe.whitelist()
 def mark_notification_read(name: str) -> dict:
 	"""Mark a single Notification Log as read for the current user.
 
@@ -3756,3 +3802,249 @@ def mark_all_notifications_read() -> dict:
 		frappe.db.set_value("Notification Log", notif_name, "read", 1)
 
 	return {"success": True, "marked_count": len(unread)}
+
+
+@frappe.whitelist()
+def get_lesson_notes(lesson: str, member: str = None) -> dict:
+	"""Fetch notes (both highlights and personal lesson notes) for a lesson.
+
+	Endpoint:
+		GET /api/method/lms.lms.api.get_lesson_notes
+
+	Params:
+		lesson (str): Course Lesson name
+		member (str, optional): Target member email. Defaults to current user.
+	"""
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw(_("Please login."), frappe.PermissionError)
+
+	if not lesson:
+		frappe.throw(_("Lesson is required."))
+
+	target_member = member.strip() if member else user
+	if target_member != user and user != "Administrator":
+		user_roles = frappe.get_roles(user)
+		if not any(r in user_roles for r in ["System Manager", "Moderator"]):
+			frappe.throw(_("You cannot view notes for another user."), frappe.PermissionError)
+
+	notes = frappe.get_all(
+		"LMS Lesson Note",
+		filters={"lesson": lesson, "member": target_member},
+		fields=[
+			"name",
+			"lesson",
+			"course",
+			"member",
+			"color",
+			"highlighted_text",
+			"note",
+			"creation",
+			"modified",
+		],
+		order_by="creation asc",
+	)
+
+	highlights = [n for n in notes if n.highlighted_text]
+	notebook = next((n for n in notes if not n.highlighted_text), None)
+
+	return {
+		"success": True,
+		"notes": notes,
+		"highlights": highlights,
+		"notebook": notebook,
+	}
+
+
+@frappe.whitelist()
+def save_lesson_note(
+	lesson: str,
+	note: str = None,
+	highlighted_text: str = None,
+	color: str = "Yellow",
+	name: str = None,
+) -> dict:
+	"""Create or update a lesson note or highlight.
+
+	Endpoint:
+		POST /api/method/lms.lms.api.save_lesson_note
+
+	Behavior:
+		1. If `name` is provided, update that specific note document.
+		2. If `highlighted_text` is provided (and no `name`), create a new highlight note.
+		3. If `highlighted_text` is empty/omitted (and no `name`), upsert the student's
+		   general notebook note for this lesson (updating existing if present, or creating new).
+	"""
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw(_("Please login."), frappe.PermissionError)
+
+	if not lesson:
+		frappe.throw(_("Lesson is required."))
+
+	if not frappe.db.exists("Course Lesson", lesson):
+		frappe.throw(_("Lesson {0} not found.").format(lesson), frappe.DoesNotExistError)
+
+	# Clean inputs
+	highlighted_text = highlighted_text.strip() if highlighted_text else None
+	note = note if note is not None else ""
+
+	# Case 1: Update by document ID
+	if name:
+		if not frappe.db.exists("LMS Lesson Note", name):
+			frappe.throw(_("Note {0} not found.").format(name), frappe.DoesNotExistError)
+
+		doc = frappe.get_doc("LMS Lesson Note", name)
+		if doc.member != user and user != "Administrator":
+			user_roles = frappe.get_roles(user)
+			if not any(r in user_roles for r in ["System Manager", "Moderator"]):
+				frappe.throw(_("Permission denied."), frappe.PermissionError)
+
+		if note is not None:
+			doc.note = note
+		if highlighted_text is not None:
+			doc.highlighted_text = highlighted_text
+		if color:
+			doc.color = color
+
+		doc.save()
+		return {"success": True, "note": doc.as_dict()}
+
+	# Case 2: New highlight note
+	if highlighted_text:
+		doc = frappe.get_doc(
+			{
+				"doctype": "LMS Lesson Note",
+				"lesson": lesson,
+				"member": user,
+				"color": color or "Yellow",
+				"highlighted_text": highlighted_text,
+				"note": note or None,
+			}
+		)
+		doc.insert()
+		return {"success": True, "note": doc.as_dict()}
+
+	# Case 3: Student's general notebook note for this lesson (auto-upsert)
+	existing_name = frappe.db.get_value(
+		"LMS Lesson Note",
+		{
+			"lesson": lesson,
+			"member": user,
+			"highlighted_text": ["in", [None, ""]],
+		},
+		"name",
+	)
+
+	if existing_name:
+		doc = frappe.get_doc("LMS Lesson Note", existing_name)
+		doc.note = note
+		if color:
+			doc.color = color
+		doc.save()
+	else:
+		doc = frappe.get_doc(
+			{
+				"doctype": "LMS Lesson Note",
+				"lesson": lesson,
+				"member": user,
+				"color": color or "Yellow",
+				"note": note,
+			}
+		)
+		doc.insert()
+
+	return {"success": True, "note": doc.as_dict()}
+
+
+@frappe.whitelist()
+def delete_lesson_note(name: str) -> dict:
+	"""Delete an LMS Lesson Note by name.
+
+	Endpoint:
+		POST /api/method/lms.lms.api.delete_lesson_note
+	"""
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw(_("Please login."), frappe.PermissionError)
+
+	if not name:
+		frappe.throw(_("Note name is required."))
+
+	if not frappe.db.exists("LMS Lesson Note", name):
+		frappe.throw(_("Note {0} not found.").format(name), frappe.DoesNotExistError)
+
+	doc = frappe.get_doc("LMS Lesson Note", name)
+	if doc.member != user and user != "Administrator":
+		user_roles = frappe.get_roles(user)
+		if not any(r in user_roles for r in ["System Manager", "Moderator"]):
+			frappe.throw(_("Permission denied."), frappe.PermissionError)
+
+	frappe.delete_doc("LMS Lesson Note", name, ignore_permissions=True)
+	return {"success": True, "name": name}
+
+
+@frappe.whitelist()
+def delete_lesson_highlight(lesson: str, highlighted_text: str) -> dict:
+	"""Delete highlight(s) for the current user matching specified text snippet.
+
+	Endpoint:
+		POST /api/method/lms.lms.api.delete_lesson_highlight
+	"""
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw(_("Please login."), frappe.PermissionError)
+
+	if not lesson or not highlighted_text:
+		frappe.throw(_("Lesson and highlighted_text are required."))
+
+	notes_to_delete = frappe.get_all(
+		"LMS Lesson Note",
+		filters={
+			"lesson": lesson,
+			"member": user,
+			"highlighted_text": highlighted_text.strip(),
+		},
+		pluck="name",
+	)
+
+	for note_name in notes_to_delete:
+		frappe.delete_doc("LMS Lesson Note", note_name, ignore_permissions=True)
+
+	return {"success": True, "deleted_count": len(notes_to_delete)}
+
+
+@frappe.whitelist()
+def get_my_notes(course: str = None) -> dict:
+	"""Fetch all notes and highlights created by the current user.
+
+	Endpoint:
+		GET /api/method/lms.lms.api.get_my_notes
+	"""
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw(_("Please login."), frappe.PermissionError)
+
+	filters = {"member": user}
+	if course:
+		filters["course"] = course
+
+	notes = frappe.get_all(
+		"LMS Lesson Note",
+		filters=filters,
+		fields=[
+			"name",
+			"lesson",
+			"course",
+			"member",
+			"color",
+			"highlighted_text",
+			"note",
+			"creation",
+			"modified",
+		],
+		order_by="modified desc",
+	)
+
+	return {"success": True, "notes": notes}
+

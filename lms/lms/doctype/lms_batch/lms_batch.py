@@ -11,7 +11,7 @@ from frappe import _
 from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
 from frappe.model.document import Document
 from frappe.query_builder import Bracket
-from frappe.utils import add_days, cint, format_datetime, get_time, nowdate
+from frappe.utils import add_days, cint, format_datetime, get_time, getdate, nowdate
 from pypika.terms import LiteralValue
 
 from lms.lms.permissions import (
@@ -121,8 +121,9 @@ class LMSBatch(Document):
 			)
 
 	def validate_batch_end_date(self):
-		if self.end_date < self.start_date:
-			frappe.throw(_("Batch end date cannot be before the batch start date"))
+		if self.end_date and self.start_date:
+			if getdate(self.end_date) < getdate(self.start_date):
+				frappe.throw(_("Batch end date cannot be before the batch start date"))
 
 	def validate_batch_time(self):
 		if self.start_time and self.end_time:
@@ -170,8 +171,9 @@ class LMSBatch(Document):
 				)
 
 	def validate_evaluation_end_date(self):
-		if self.evaluation_end_date and self.evaluation_end_date < self.end_date:
-			frappe.throw(_("Evaluation end date cannot be less than the batch end date."))
+		if self.evaluation_end_date and self.end_date:
+			if getdate(self.evaluation_end_date) < getdate(self.end_date):
+				frappe.throw(_("Evaluation end date cannot be less than the batch end date."))
 
 	def validate_seats_left(self):
 		if cint(self.seat_count) < 0:
@@ -183,7 +185,7 @@ class LMSBatch(Document):
 
 	def validate_timetable(self):
 		for schedule in self.timetable:
-			if schedule.start_time and schedule.end_time:
+			if schedule.start_time and schedule.end_time and self.start_time and self.end_time:
 				if get_time(schedule.start_time) > get_time(schedule.end_time) or get_time(
 					schedule.start_time
 				) == get_time(schedule.end_time):
@@ -207,8 +209,9 @@ class LMSBatch(Document):
 						_("Row #{0} End time cannot be outside the batch duration.").format(schedule.idx)
 					)
 
-			if schedule.date < self.start_date or schedule.date > self.end_date:
-				frappe.throw(_("Row #{0} Date cannot be outside the batch duration.").format(schedule.idx))
+			if schedule.date and self.start_date and self.end_date:
+				if getdate(schedule.date) < getdate(self.start_date) or getdate(schedule.date) > getdate(self.end_date):
+					frappe.throw(_("Row #{0} Date cannot be outside the batch duration.").format(schedule.idx))
 
 	def validate_conferencing_provider(self):
 		if self.is_new() or not self.conferencing_provider:
@@ -278,13 +281,17 @@ def send_email_notification_for_published_batch(batch):
 		"batch_url": frappe.utils.get_url(get_lms_route(f"batches/{batch.name}")),
 	}
 
-	frappe.sendmail(
-		recipients=instructors,
-		bcc=students,
-		subject=subject,
-		template=template,
-		args=args,
-	)
+	try:
+		frappe.sendmail(
+			recipients=instructors,
+			bcc=students,
+			subject=subject,
+			template=template,
+			args=args,
+			now=True,
+		)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "LMS: Published batch notification email failed")
 	frappe.db.set_value("LMS Batch", batch.name, "notification_sent", 1)
 
 
@@ -330,11 +337,10 @@ def create_live_class(
 			_("You do not have permission to create a live class for this batch."), frappe.PermissionError
 		)
 
-	# Also before the Zoom call: the class cannot be saved without a calendar, and
-	# a meeting made first would be left on the Zoom account with no class for it.
+	# Also before the Zoom call: check calendar if configured, but do not hard crash if absent
 	from lms.lms.doctype.lms_live_class.lms_live_class import get_live_class_calendar
 
-	get_live_class_calendar("Zoom")
+	get_live_class_calendar("Zoom", required=False)
 
 	payload = {
 		"topic": title,
@@ -469,7 +475,12 @@ def authenticate(zoom_account):
 		).decode()
 	}
 	response = requests.request("POST", authenticate_url, headers=headers)
-	return response.json()["access_token"]
+	if response.status_code != 200:
+		frappe.throw(_("Failed to authenticate with Zoom ({0}): {1}").format(response.status_code, response.text))
+	token = response.json().get("access_token")
+	if not token:
+		frappe.throw(_("No access token returned by Zoom: {0}").format(response.text))
+	return token
 
 
 @frappe.whitelist()
@@ -630,6 +641,7 @@ def send_instructor_batch_start_reminder(batch, student_count=0):
 				args=args,
 				header=[subject, "orange"],
 				retry=3,
+				now=True,
 			)
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "LMS: Instructor batch start reminder failed")
@@ -654,13 +666,18 @@ def send_mail(batch, student):
 		"evaluation_end_date": batch.evaluation_end_date,
 	}
 
-	frappe.sendmail(
-		recipients=student.member,
-		subject=subject,
-		template=template,
-		args=args,
-		header=[_(f"Batch Start Reminder: {batch.title}"), "orange"],
-	)
+	try:
+		frappe.sendmail(
+			recipients=student.member,
+			subject=subject,
+			template=template,
+			args=args,
+			header=[_(f"Batch Start Reminder: {batch.title}"), "orange"],
+			retry=3,
+			now=True,
+		)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "LMS: Student batch start reminder failed")
 
 
 def send_batch_start_today_notification():
@@ -694,6 +711,30 @@ def send_batch_start_today_notification():
 			make_notification_logs(notification, students)
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "LMS: Batch start today notification failed")
+
+		instructors = frappe.get_all(
+			"Course Instructor",
+			{"parent": batch.name, "parenttype": "LMS Batch"},
+			pluck="instructor",
+		)
+		if instructors:
+			inst_notification = frappe._dict(
+				{
+					"subject": _("🎓 Your batch {0} starts today!").format(frappe.bold(batch.title)),
+					"email_content": _(
+						"Your batch '{0}' starts today. Good luck with your first session!"
+					).format(batch.title),
+					"document_type": "LMS Batch",
+					"document_name": batch.name,
+					"from_user": "Administrator",
+					"type": "Alert",
+					"link": link,
+				}
+			)
+			try:
+				make_notification_logs(inst_notification, instructors)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Instructor batch start today notification failed")
 
 
 def has_permission(doc, ptype="read", user=None):
@@ -812,40 +853,77 @@ def create_discussion_reply(doctype: str, docname: str, reply: str, title: str =
         }
     }
 
-import frappe
-from frappe import _
 
 
 @frappe.whitelist()
-def get_discussion_replies():
-    replies = frappe.get_all(
-        "Discussion Reply",
-        fields=[
-            "name",
-            "topic",
-            "owner",
-            "creation",
-            "modified",
-            "reply",
-        ],
-        order_by="creation asc",
-    )
+def get_discussion_replies(batch=None):
+    try:
+        filters = {}
 
-    # Add user details
-    for row in replies:
-        row["user"] = frappe.db.get_value(
-            "User",
-            row.owner,
-            ["full_name", "user_image"],
-            as_dict=True,
+        if batch:
+            if not frappe.db.exists("Discussion Topic", {"reference_docname": batch}):
+                return {
+                    "status": "success",
+                    "message": "No discussion topics found for this batch",
+                    "data": []
+                }
+
+            topics = frappe.get_all(
+                "Discussion Topic",
+                filters={"reference_docname": batch},
+                pluck="name"
+            )
+
+            if not topics:
+                return {
+                    "status": "success",
+                    "message": "No discussion replies found",
+                    "data": []
+                }
+
+            filters["topic"] = ["in", topics]
+
+        replies = frappe.get_all(
+            "Discussion Reply",
+            filters=filters,
+            fields=[
+                "name",
+                "topic",
+                "owner",
+                "creation",
+                "modified",
+                "reply",
+            ],
+            order_by="creation asc",
         )
 
-    return {
-        "status": "success",
-        "message": "Discussion replies fetched successfully",
-        "data": replies,
-    }
+        for row in replies:
+            row["user"] = frappe.db.get_value(
+                "User",
+                row.owner,
+                ["full_name", "user_image"],
+                as_dict=True,
+            )
 
+        return {
+            "status": "success",
+            "message": "Discussion replies fetched successfully",
+            "data": replies,
+        }
+
+    except Exception:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get Discussion Replies Error"
+        )
+
+        frappe.local.response["http_status_code"] = 500
+
+        return {
+            "status": "error",
+            "message": "Failed to fetch discussion replies",
+            "data": []
+        }
 
 
 @frappe.whitelist()

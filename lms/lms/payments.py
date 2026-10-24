@@ -143,11 +143,9 @@ def already_has_access(doctype: str, docname: str, payment_for_certificate: int)
 
 
 def get_amount_with_gst(amount: float, gst_amount: float) -> float:
-	amount_with_gst = 0
-	if gst_amount:
-		amount_with_gst = amount + gst_amount
-
-	return amount_with_gst
+	# Courses and batches are TAX-INCLUSIVE.
+	# The gross payable amount is already inclusive of GST, so amount is never increased.
+	return amount
 
 
 def record_payment(

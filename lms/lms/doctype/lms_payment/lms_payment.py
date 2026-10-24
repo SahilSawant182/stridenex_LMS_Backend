@@ -172,13 +172,17 @@ def send_mail(payment):
 		pluck="instructor",
 	)
 
-	frappe.sendmail(
-		recipients=payment.member,
-		cc=instructors,
-		subject=subject,
-		template=template if not custom_template else None,
-		content=content if custom_template else None,
-		args=args,
-		header=[subject, "green"],
-		retry=3,
-	)
+	try:
+		frappe.sendmail(
+			recipients=payment.member,
+			cc=instructors,
+			subject=subject,
+			template=template if not custom_template else None,
+			content=content if custom_template else None,
+			args=args,
+			header=[subject, "green"],
+			retry=3,
+			now=True,
+		)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "LMS: Payment reminder email failed")

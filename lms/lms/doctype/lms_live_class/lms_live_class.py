@@ -121,6 +121,7 @@ class LMSLiveClass(Document):
 					args=args,
 					header=[subject, "blue"],
 					retry=3,
+					now=True,
 				)
 			except Exception:
 				frappe.log_error(frappe.get_traceback(), "LMS: Live class scheduled email failed")
@@ -210,6 +211,7 @@ class LMSLiveClass(Document):
 					args=args,
 					header=[subject, header_color],
 					retry=3,
+					now=True,
 				)
 			except Exception:
 				frappe.log_error(frappe.get_traceback(), "LMS: Live class email reschedule/cancel alert failed")
@@ -272,7 +274,11 @@ class LMSLiveClass(Document):
 		event.save(ignore_permissions=True)
 
 	def create_calendar_event(self):
-		calendar = get_live_class_calendar(self.conferencing_provider, self.google_meet_account)
+		calendar = get_live_class_calendar(
+			self.conferencing_provider,
+			self.google_meet_account,
+			required=(self.conferencing_provider == "Google Meet"),
+		)
 
 		# Learners are invited so the class reaches their calendar, but one shared
 		# invite shows every guest to every other guest. So the event goes to Google
@@ -281,10 +287,14 @@ class LMSLiveClass(Document):
 		event = self.create_event()
 		frappe.db.set_value(self.doctype, self.name, "event", event.name)
 		add_event_participants(event, self.get_hosts())
-		self.sync_with_google_calendar(event, calendar)
-		if self.conferencing_provider == "Google Meet":
-			self.add_video_conferencing_to_event(event)
-		send_learner_invites(self.name)
+		if calendar:
+			try:
+				self.sync_with_google_calendar(event, calendar)
+				if self.conferencing_provider == "Google Meet":
+					self.add_video_conferencing_to_event(event)
+				send_learner_invites(self.name)
+			except Exception:
+				frappe.log_error(title=f"Could not sync live class event {self.name} to Google Calendar")
 
 	def create_event(self):
 		start = f"{self.date} {self.time}"
@@ -337,24 +347,31 @@ class LMSLiveClass(Document):
 			)
 
 
-def get_live_class_calendar(conferencing_provider, google_meet_account=None):
+def get_live_class_calendar(conferencing_provider, google_meet_account=None, required=None):
 	"""The Google Calendar a live class goes on, or an error if there is none. Every
 	class goes on one, since Google Calendar sends the invites; a Google Meet class
 	also gets its Meet link from the event."""
+	if required is None:
+		required = (conferencing_provider == "Google Meet")
+
 	if conferencing_provider == "Google Meet":
 		calendar = frappe.db.get_value("LMS Google Meet Settings", google_meet_account, "google_calendar")
 		if not calendar:
-			frappe.throw(
-				_("Add a Google Calendar to this Google Meet account to schedule classes."),
-				GoogleCalendarMissingError,
-			)
+			if required:
+				frappe.throw(
+					_("Add a Google Calendar to this Google Meet account to schedule classes."),
+					GoogleCalendarMissingError,
+				)
+			return None
 	else:
 		calendar = frappe.db.get_value("Google Calendar", {"user": frappe.session.user, "enable": 1}, "name")
 		if not calendar:
-			frappe.throw(
-				_("A Google Calendar connection is needed to send invites for live classes."),
-				GoogleCalendarMissingError,
-			)
+			if required:
+				frappe.throw(
+					_("A Google Calendar connection is needed to send invites for live classes."),
+					GoogleCalendarMissingError,
+				)
+			return None
 
 	ensure_calendar_can_send_invites(calendar)
 	return calendar
@@ -364,6 +381,8 @@ def ensure_calendar_can_send_invites(calendar):
 	"""A calendar that exists can still be unusable. Never authorised, its sync fails
 	after the class is half made; with push off, nothing reaches Google and no
 	learner is invited, silently."""
+	if not calendar:
+		return
 	doc = frappe.get_doc("Google Calendar", calendar)
 	if not doc.get_password("refresh_token", raise_exception=False):
 		frappe.throw(
@@ -644,13 +663,18 @@ def send_mail(live_class, student):
 		"batch_name": live_class.batch_name,
 	}
 
-	frappe.sendmail(
-		recipients=student.member,
-		subject=subject,
-		template=template,
-		args=args,
-		header=[_(f"Class Reminder: {live_class.title}"), "orange"],
-	)
+	try:
+		frappe.sendmail(
+			recipients=student.member,
+			subject=subject,
+			template=template,
+			args=args,
+			header=[_(f"Class Reminder: {live_class.title}"), "orange"],
+			retry=3,
+			now=True,
+		)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "LMS: Live class reminder email failed")
 
 
 def update_attendance():
@@ -715,8 +739,10 @@ def get_minutes(duration_in_seconds):
 
 def has_permission(doc, ptype="read", user=None):
 	user = user or frappe.session.user
+	if is_site_administrator(user):
+		return True
 	roles = frappe.get_roles(user)
-	if "Moderator" in roles:
+	if "Moderator" in roles or "System Manager" in roles:
 		return True
 
 	if ptype not in ("read", "select", "print"):
