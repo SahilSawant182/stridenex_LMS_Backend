@@ -172,6 +172,20 @@ def submit_batch_feedback(
         }
     }
 
+
+@frappe.whitelist()
+def create_batch_feedback(batch=None, feedback=None, content=None, instructors=None, value=None, member=None, **kwargs):
+    """Alias for submit_batch_feedback for frontend compatibility."""
+    return submit_batch_feedback(
+        batch=batch,
+        feedback=feedback,
+        content=content,
+        instructors=instructors,
+        value=value,
+        member=member,
+    )
+
+
 @frappe.whitelist()
 def get_batch_feedback(batch, page=1, limit=20):
     """
