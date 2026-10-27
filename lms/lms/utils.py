@@ -66,12 +66,16 @@ def get_lms_route(path=""):
 
 
 def get_frontend_url(path=""):
-	"""Returns the full URL to the frontend UI (https://lms.stridenex.ai)."""
-	base = (
-		frappe.conf.get("frontend_url")
-		or frappe.db.get_single_value("LMS Settings", "frontend_url")
-		or "https://lms.stridenex.ai"
-	).rstrip("/")
+	"""Returns the full URL to the frontend UI."""
+	base = frappe.conf.get("frontend_url")
+	if not base:
+		try:
+			base = frappe.db.get_single_value("LMS Settings", "frontend_url")
+		except Exception:
+			base = None
+	if not base:
+		base = "https://testwebstridenex.quantcloud.in"
+	base = base.rstrip("/")
 	if not path:
 		return base
 	return f"{base}/{path.lstrip('/')}"
@@ -314,6 +318,9 @@ def get_chapters(course: str):
 	if not course:
 		return []
 	chapters = frappe.get_all("Chapter Reference", {"parent": course}, ["idx", "chapter"], order_by="idx")
+	if not chapters:
+		chapters = frappe.get_all("Course Chapter", {"course": course}, ["name as chapter", "idx", "title", "name"], order_by="idx, creation")
+		return chapters
 	for chapter in chapters:
 		chapter_details = frappe.db.get_value(
 			"Course Chapter",
@@ -341,6 +348,10 @@ def get_lesson_details(chapter: dict, progress: bool = False):
 	lesson_list = frappe.get_all(
 		"Lesson Reference", {"parent": chapter.name}, ["lesson", "idx"], order_by="idx"
 	)
+	if not lesson_list:
+		lesson_list = frappe.get_all(
+			"Course Lesson", {"chapter": chapter.name}, ["name as lesson", "idx"], order_by="idx, creation"
+		)
 	for row in lesson_list:
 		lesson_details = frappe.db.get_value(
 			"Course Lesson",
@@ -853,9 +864,11 @@ def notify_mentions_via_email(doc: Document, topic: dict):
 
 def get_lesson_count(course: str) -> int:
 	chapter_references = frappe.get_all("Chapter Reference", {"parent": course}, pluck="chapter")
-	if not chapter_references:
-		return 0
-	return frappe.db.count("Lesson Reference", {"parent": ("in", chapter_references)})
+	if chapter_references:
+		count = frappe.db.count("Lesson Reference", {"parent": ("in", chapter_references)})
+		if count:
+			return count
+	return frappe.db.count("Course Lesson", {"course": course})
 
 
 STATISTICS_CHARTS = ("New Signups", "Course Enrollments", "Certification")
@@ -1514,7 +1527,12 @@ def update_course_filters(filters: dict) -> tuple:
 		del filters["title"]
 
 	if filters.get("enrolled"):
-		enrolled_courses = frappe.get_all("LMS Enrollment", {"member": frappe.session.user}, pluck="course")
+		target_member = frappe.form_dict.get("member") or frappe.form_dict.get("user") or frappe.session.user
+		enrolled_courses = frappe.get_all("LMS Enrollment", {"member": target_member}, pluck="course")
+		enrolled_batches = frappe.get_all("LMS Batch Enrollment", {"member": target_member}, pluck="batch")
+		if enrolled_batches:
+			batch_courses = frappe.get_all("Batch Course", {"parent": ["in", enrolled_batches]}, pluck="course")
+			enrolled_courses = list(set(enrolled_courses + [bc for bc in batch_courses if bc]))
 		filters.update({"name": ["in", enrolled_courses]})
 		del filters["enrolled"]
 
@@ -1539,19 +1557,45 @@ def update_course_filters(filters: dict) -> tuple:
 
 
 def get_enrollment_details(courses: list) -> list:
+	target_member = frappe.form_dict.get("member") or frappe.form_dict.get("user") or frappe.session.user
+	enrolled_batches = []
+	if target_member and target_member != "Guest":
+		enrolled_batches = frappe.get_all("LMS Batch Enrollment", {"member": target_member}, pluck="batch")
+
 	for course in courses:
+		course_name = course.name if hasattr(course, "name") else (course.get("name") if isinstance(course, dict) else None)
 		filters = {
-			"course": course.name,
-			"member": frappe.session.user,
+			"course": course_name,
+			"member": target_member,
 		}
 
+		membership = None
 		if frappe.db.exists("LMS Enrollment", filters):
-			course.membership = frappe.db.get_value(
+			membership = frappe.db.get_value(
 				"LMS Enrollment",
 				filters,
 				["name", "course", "current_lesson", "progress", "member"],
 				as_dict=1,
 			)
+		elif enrolled_batches and course_name:
+			if frappe.db.exists("Batch Course", {"parent": ["in", enrolled_batches], "course": course_name}):
+				membership = {
+					"course": course_name,
+					"member": target_member,
+					"progress": 0.0,
+					"is_batch_enrollment": 1
+				}
+
+		if hasattr(course, "membership"):
+			course.membership = membership
+		elif isinstance(course, dict):
+			course["membership"] = membership
+
+		is_enrolled = bool(membership)
+		if hasattr(course, "is_enrolled"):
+			course.is_enrolled = is_enrolled
+		elif isinstance(course, dict):
+			course["is_enrolled"] = is_enrolled
 
 	return courses
 
@@ -3372,13 +3416,14 @@ def get_programs():
 
 
 @frappe.whitelist()
-def get_program_details(program_name: str) -> dict:
-	if not guest_access_allowed():
+def get_program_details(program_name: str, user: str = None) -> dict:
+	target_user = user or frappe.session.user
+	if not guest_access_allowed() and target_user == "Guest":
 		frappe.throw(_("Please login to view program details."))
 
 	is_published = frappe.db.get_value("LMS Program", program_name, "published")
 	is_member = frappe.db.exists(
-		"LMS Program Member", {"parent": program_name, "member": frappe.session.user}
+		"LMS Program Member", {"parent": program_name, "member": target_user}
 	)
 	if not is_published and not is_member:
 		frappe.throw(_("You are not authorized to view the details of this program."))
@@ -3403,19 +3448,25 @@ def get_program_details(program_name: str) -> dict:
 	previous_progress = 0
 	for i, course in enumerate(program_courses):
 		details = get_course_details(course.course)
-		if i == 0:
+		if target_user and target_user != frappe.session.user:
+			details.membership = get_membership(course.course, target_user)
+
+		if not program.enforce_course_order or i == 0:
 			details.eligible = True
-		elif previous_progress == 100:
+			details.is_locked = False
+		elif cint(previous_progress) >= 100:
 			details.eligible = True
+			details.is_locked = False
 		else:
 			details.eligible = False
+			details.is_locked = True
 
 		previous_progress = details.membership.progress if details.membership else 0
 		program.courses.append(details)
-		if frappe.session.user != "Guest":
+		if target_user != "Guest":
 			program.progress = frappe.db.get_value(
 				"LMS Program Member",
-				{"parent": program_name, "member": frappe.session.user},
+				{"parent": program_name, "member": target_user},
 				"progress",
 			)
 

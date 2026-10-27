@@ -3,7 +3,6 @@ Patch: Create Instructor Billing Doctypes for Stride LMS
 Creates 5 new doctypes for the instructor billing / payout system.
 """
 import frappe
-from frappe.modules.utils import sync_doctypes
 
 
 def execute():
@@ -63,8 +62,6 @@ def _sync_instructor_billing_doctypes():
 
 def _create_db_tables():
     """Create MariaDB tables for the new doctypes using Frappe's DB layer."""
-    from frappe.database.schema import DbTableManager
-
     doctypes = [
         "LMS Instructor Commission Tier",
         "LMS Instructor Billing Settings",
@@ -75,14 +72,8 @@ def _create_db_tables():
 
     for dt_name in doctypes:
         try:
-            if not frappe.db.exists("DocType", dt_name):
-                continue
-            meta = frappe.get_meta(dt_name, cached=False)
-            # Use Frappe's table manager to create/update the table
-            db_manager = DbTableManager(frappe.db)
-            db_manager.sync(meta)
+            frappe.reload_doctype(dt_name, force=True)
             frappe.db.commit()
             frappe.logger().info(f"[Instructor Billing Patch] Synced table: {dt_name}")
         except Exception as e:
-            # Table might already exist or schema might need different handling
             frappe.logger().warning(f"[Instructor Billing Patch] Table sync warning for {dt_name}: {e}")

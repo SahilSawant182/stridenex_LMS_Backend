@@ -12,9 +12,14 @@ from lms.lms.utils import get_course_details,guest_access_allowed,get_membership
 
 ALLOWED_INSTRUCTOR_ROLES = {
     "Mentor",
+    "Instructor",
+    "Course Creator",
     "College",
     "Industry",
-    "Partner"
+    "Partner",
+    "Administrator",
+    "System Manager",
+    "Moderator"
 }
 
 
@@ -83,10 +88,11 @@ def create_course(
     timezone=None
 ):
     try:
-        instructor = frappe.session.user
+        valid, result = validate_course_creator()
+        if not valid:
+            return error(result, 403)
 
-        if not instructor or instructor == "Guest":
-            return error("Authenticated instructor required", 401)
+        instructor = result
 
         if not title:
             return error("Course title is required", 400)
@@ -458,6 +464,14 @@ def create_chapter(
             ignore_permissions=True
         )
 
+        try:
+            course_doc = frappe.get_doc("LMS Course", course)
+            if not any(row.chapter == doc.name for row in course_doc.chapters):
+                course_doc.append("chapters", {"chapter": doc.name})
+                course_doc.save(ignore_permissions=True)
+        except Exception:
+            pass
+
         frappe.db.commit()
 
         return success(
@@ -745,6 +759,14 @@ def create_lesson(
         doc = frappe.get_doc(lesson_data)
 
         doc.insert(ignore_permissions=True)
+
+        try:
+            chapter_doc = frappe.get_doc("Course Chapter", chapter)
+            if not any(row.lesson == doc.name for row in chapter_doc.lessons):
+                chapter_doc.append("lessons", {"lesson": doc.name})
+                chapter_doc.save(ignore_permissions=True)
+        except Exception:
+            pass
 
         frappe.db.commit()
 
@@ -6146,20 +6168,42 @@ def get_batch_with_enrollment(name):
         return error(str(e), 500)
 
 
-@frappe.whitelist()
-def get_courses_with_enrollment(published=1, limit=20, offset=0,user=None):
-    """List courses with pricing + enrollment status for the logged-in user."""
+@frappe.whitelist(allow_guest=True)
+def get_courses_with_enrollment(published=1, limit=None, offset=0, user=None, member=None, owner=None):
+    """List courses with pricing + enrollment status for the logged-in or specified user."""
     try:
-        member = frappe.session.user
-        limit  = cint(limit)  or 20
-        offset = cint(offset) or 0
+        # Determine target member whose enrollment status should be evaluated.
+        # Priority: explicit 'member' -> candidate in 'user' -> frappe.session.user
+        target_member = member or frappe.form_dict.get("member")
+        if not target_member:
+            candidate = user or frappe.form_dict.get("user")
+            if candidate and candidate != "Guest":
+                target_member = candidate
+            elif frappe.session.user and frappe.session.user != "Guest":
+                target_member = frappe.session.user
 
-        roles = set(frappe.get_roles(member)) if member else set()
+        current_session_user = frappe.session.user
+        roles = set(frappe.get_roles(current_session_user)) if current_session_user else set()
+        if target_member and target_member != current_session_user and frappe.db.exists("User", target_member):
+            roles.update(frappe.get_roles(target_member))
         is_privileged = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Course Creator"}))
 
+        # Handle limit: 0, None, "all", "-1" fetches all courses without a 20-cap
+        limit_val = limit if limit is not None else frappe.form_dict.get("limit")
+        if limit_val is None or str(limit_val).strip().lower() in ("all", "-1", "0", "none"):
+            limit_page_length = None
+            limit_out = 0
+        else:
+            limit_page_length = cint(limit_val)
+            limit_out = limit_page_length
+
+        offset_val = cint(offset if offset is not None else frappe.form_dict.get("offset", 0))
+
         filters = {}
-        if user:
-            filters["owner"] = user
+        # Only filter by owner if explicitly requested via 'owner' param
+        explicit_owner = owner or frappe.form_dict.get("owner")
+        if explicit_owner:
+            filters["owner"] = explicit_owner
 
         if not is_privileged:
             # Regular students and guests should only ever see published courses
@@ -6182,24 +6226,30 @@ def get_courses_with_enrollment(published=1, limit=20, offset=0,user=None):
                 "enrollments", "lessons", "rating",
                 "creation", "modified",
             ],
-            limit_page_length=limit,
-            limit_start=offset,
+            limit_page_length=limit_page_length,
+            limit_start=offset_val,
             order_by="creation desc",
         )
         total = frappe.db.count("LMS Course", filters)
 
         enrolled_courses = set()
-        if member and member != "Guest":
+        if target_member and target_member != "Guest":
+            # 1. Direct course enrollments
             enrolled_courses = set(
-                frappe.get_all("LMS Enrollment", {"member": member}, pluck="course")
+                frappe.get_all("LMS Enrollment", {"member": target_member}, pluck="course")
             )
+            # 2. Indirect enrollments through batches
+            enrolled_batches = frappe.get_all("LMS Batch Enrollment", {"member": target_member}, pluck="batch")
+            if enrolled_batches:
+                batch_courses = frappe.get_all("Batch Course", {"parent": ["in", enrolled_batches]}, pluck="course")
+                enrolled_courses.update([bc for bc in batch_courses if bc])
 
         for c in courses:
             c["is_enrolled"] = c["name"] in enrolled_courses
             c["is_paid"]     = bool(cint(c.get("paid_course")))
 
         return success({"courses": courses, "total": total,
-                        "limit": limit, "offset": offset},
+                        "limit": limit_out, "offset": offset_val},
                        "Courses fetched successfully.")
 
     except Exception as e:
@@ -6207,20 +6257,38 @@ def get_courses_with_enrollment(published=1, limit=20, offset=0,user=None):
         return error(str(e), 500)
 
 
-@frappe.whitelist()
-def get_batches_with_enrollment(published=1, limit=20, offset=0, user=None):
+@frappe.whitelist(allow_guest=True)
+def get_batches_with_enrollment(published=1, limit=None, offset=0, user=None, member=None, owner=None):
     """List batches with pricing, seat count, and enrollment status."""
     try:
-        member = frappe.session.user
-        limit  = cint(limit)  or 20
-        offset = cint(offset) or 0
+        target_member = member or frappe.form_dict.get("member")
+        if not target_member:
+            candidate = user or frappe.form_dict.get("user")
+            if candidate and candidate != "Guest":
+                target_member = candidate
+            elif frappe.session.user and frappe.session.user != "Guest":
+                target_member = frappe.session.user
 
-        roles = set(frappe.get_roles(member)) if member else set()
+        current_session_user = frappe.session.user
+        roles = set(frappe.get_roles(current_session_user)) if current_session_user else set()
+        if target_member and target_member != current_session_user and frappe.db.exists("User", target_member):
+            roles.update(frappe.get_roles(target_member))
         is_privileged = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Course Creator"}))
 
+        limit_val = limit if limit is not None else frappe.form_dict.get("limit")
+        if limit_val is None or str(limit_val).strip().lower() in ("all", "-1", "0", "none"):
+            limit_page_length = None
+            limit_out = 0
+        else:
+            limit_page_length = cint(limit_val)
+            limit_out = limit_page_length
+
+        offset_val = cint(offset if offset is not None else frappe.form_dict.get("offset", 0))
+
         filters = {}
-        if user:
-            filters["owner"] = user
+        explicit_owner = owner or frappe.form_dict.get("owner")
+        if explicit_owner:
+            filters["owner"] = explicit_owner
 
         if not is_privileged:
             filters["published"] = 1
@@ -6241,16 +6309,16 @@ def get_batches_with_enrollment(published=1, limit=20, offset=0, user=None):
                 "medium", "allow_self_enrollment",
                 "creation", "modified",
             ],
-            limit_page_length=limit,
-            limit_start=offset,
+            limit_page_length=limit_page_length,
+            limit_start=offset_val,
             order_by="creation desc",
         )
         total = frappe.db.count("LMS Batch", filters)
 
         enrolled_batches = set()
-        if member and member != "Guest":
+        if target_member and target_member != "Guest":
             enrolled_batches = set(
-                frappe.get_all("LMS Batch Enrollment", {"member": member}, pluck="batch")
+                frappe.get_all("LMS Batch Enrollment", {"member": target_member}, pluck="batch")
             )
 
         for b in batches:
@@ -6263,7 +6331,7 @@ def get_batches_with_enrollment(published=1, limit=20, offset=0, user=None):
             b["is_enrolled"]    = b["name"] in enrolled_batches
 
         return success({"batches": batches, "total": total,
-                        "limit": limit, "offset": offset},
+                        "limit": limit_out, "offset": offset_val},
                        "Batches fetched successfully.")
 
     except Exception as e:

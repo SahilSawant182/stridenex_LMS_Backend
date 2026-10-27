@@ -206,9 +206,10 @@ def get_program_list(
 # ---------------------------------------------------------
 
 @frappe.whitelist()
-def get_program_detail(program_title):
+def get_program_detail(program_title, user=None):
     """
-    Get one LMS Program with its courses and members.
+    Get one LMS Program with its courses and members, enriched with user course progress,
+    eligible status, and is_locked flag.
 
     program_title is the LMS Program document name.
     """
@@ -227,10 +228,63 @@ def get_program_detail(program_title):
     # Check document read permission.
     doc.check_permission("read")
 
+    data = doc.as_dict()
+    target_user = user or frappe.session.user
+
+    from frappe.utils import flt, cint
+    from lms.lms.utils import get_course_progress
+
+    enforce_order = cint(data.get("enforce_course_order", 0))
+    previous_progress = 0
+
+    courses_data = []
+
+    for i, pc in enumerate(data.get("program_courses", [])):
+        course_name = pc.get("course")
+        c_dict = dict(pc)
+
+        prog = 0.0
+        enr = None
+        if target_user and target_user != "Guest":
+            enr = frappe.db.get_value(
+                "LMS Enrollment",
+                {"member": target_user, "course": course_name},
+                ["name", "progress", "current_lesson"],
+                as_dict=True
+            )
+            if enr:
+                prog = flt(enr.progress or 0)
+            else:
+                prog = flt(get_course_progress(course_name, target_user))
+
+        c_dict["progress"] = prog
+        c_dict["completed"] = bool(cint(prog) >= 100)
+
+        if not enforce_order or i == 0:
+            c_dict["eligible"] = True
+            c_dict["is_locked"] = False
+        elif cint(previous_progress) >= 100:
+            c_dict["eligible"] = True
+            c_dict["is_locked"] = False
+        else:
+            c_dict["eligible"] = False
+            c_dict["is_locked"] = True
+
+        previous_progress = prog
+        courses_data.append(c_dict)
+
+    data["program_courses"] = courses_data
+    if target_user and target_user != "Guest":
+        data["user_progress"] = frappe.db.get_value(
+            "LMS Program Member",
+            {"parent": doc.name, "member": target_user},
+            "progress"
+        ) or 0
+
     return {
         "success": True,
         "message": "Program detail fetched successfully",
-        "data": doc.as_dict()
+        "data": data
     }
 
 
