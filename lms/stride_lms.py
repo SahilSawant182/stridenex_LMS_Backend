@@ -9008,9 +9008,6 @@ def export_instructor_sales_report_csv(
 
 
 # ============================================================
-
-
-# ============================================================
 # LMS LESSON NOTES & HIGHLIGHTS (Forwarded from lms.lms.api)
 # ============================================================
 
@@ -9023,8 +9020,10 @@ from lms.lms.api import (
 )
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_lesson_notes(lesson: str, member: str = None):
+    if frappe.session.user == "Guest":
+        return {"success": True, "notes": [], "highlights": [], "notebook": None}
     return _get_lesson_notes(lesson=lesson, member=member)
 
 
