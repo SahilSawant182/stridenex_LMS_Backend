@@ -9030,3 +9030,57 @@ def export_instructor_sales_report_csv(
     frappe.response.type = "download"
     frappe.response.display_content_as = "attachment"
     frappe.response.content_type = "text/csv; charset=utf-8"
+
+
+# ============================================================
+
+
+# ============================================================
+# LMS LESSON NOTES & HIGHLIGHTS (Forwarded from lms.lms.api)
+# ============================================================
+
+from lms.lms.api import (
+    get_lesson_notes as _get_lesson_notes,
+    save_lesson_note as _save_lesson_note,
+    delete_lesson_note as _delete_lesson_note,
+    delete_lesson_highlight as _delete_lesson_highlight,
+    get_my_notes as _get_my_notes,
+)
+
+
+@frappe.whitelist()
+def get_lesson_notes(lesson: str, member: str = None):
+    return _get_lesson_notes(lesson=lesson, member=member)
+
+
+@frappe.whitelist()
+def save_lesson_note(
+    lesson: str,
+    note: str = None,
+    highlighted_text: str = None,
+    color: str = "Yellow",
+    name: str = None,
+):
+    return _save_lesson_note(
+        lesson=lesson,
+        note=note,
+        highlighted_text=highlighted_text,
+        color=color,
+        name=name,
+    )
+
+
+@frappe.whitelist()
+def delete_lesson_note(name: str):
+    return _delete_lesson_note(name=name)
+
+
+@frappe.whitelist()
+def delete_lesson_highlight(lesson: str, highlighted_text: str):
+    return _delete_lesson_highlight(lesson=lesson, highlighted_text=highlighted_text)
+
+
+@frappe.whitelist()
+def get_my_notes(course: str = None):
+    return _get_my_notes(course=course)
+
