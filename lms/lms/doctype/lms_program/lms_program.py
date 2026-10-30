@@ -128,7 +128,7 @@ from frappe import _
 # 1. GET PROGRAM LIST
 # ---------------------------------------------------------
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_program_list(
     search=None,
     published=None,
@@ -149,6 +149,8 @@ def get_program_list(
 
     if published is not None and published != "":
         filters["published"] = int(published)
+    elif frappe.session.user == "Guest":
+        filters["published"] = 1
 
     or_filters = None
 
@@ -157,7 +159,7 @@ def get_program_list(
             ["title", "like", f"%{search}%"]
         ]
 
-    programs = frappe.get_list(
+    programs = frappe.get_all(
         "LMS Program",
         filters=filters,
         or_filters=or_filters,
@@ -183,7 +185,7 @@ def get_program_list(
 
     if search:
         total = len(
-            frappe.get_list(
+            frappe.get_all(
                 "LMS Program",
                 filters=filters,
                 or_filters=or_filters,

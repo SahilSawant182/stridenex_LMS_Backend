@@ -1955,11 +1955,13 @@ def get_batch(name):
         return error(str(e), 500)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_batches(user=None):
 
     try:
         filters = {}
+        if frappe.session.user == "Guest":
+            filters["published"] = 1
         if user:
             filters["owner"] = user
 
@@ -5298,41 +5300,96 @@ def get_reviews(course: str):
 
 @frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=500, seconds=60 * 60)
-def get_courses(filters: dict = None, start: int = 0, limit_page_length: int | str = None) -> list:
-	"""Returns the list of courses."""
+def get_courses(
+    user=None,
+    type="all",
+    filters: dict = None,
+    start: int = 0,
+    limit_page_length: int | str = None,
+) -> list:
+    """Returns the list of courses based on type and filters."""
 
-	if not guest_access_allowed():
-		return []
+    if not guest_access_allowed():
+        return []
 
-	if not filters:
-		filters = {}
+    type = (type or "all").lower()
+    filters = dict(filters or {})
+    user = user or frappe.session.user
 
-	filters, or_filters, show_featured = update_course_filters(filters)
-	fields = get_course_fields()
-	page_length = resolve_page_length(limit_page_length)
-	start = cint(start)
+    # Apply owner filter except for enrolled courses
+    if user and type != "enrolled":
+        filters["owner"] = user
 
-	
-	featured = (
-		get_featured_courses(filters.copy(), or_filters, fields, start + page_length) if show_featured else []
-	)
-	courses = featured[start : start + page_length]
-	remaining = page_length - len(courses)
+    # Filter based on type
+    if type == "paid":
+        filters["paid_certificate"] = 1
 
-	if remaining > 0:
-		courses = courses + frappe.get_all(
-			"LMS Course",
-			filters=filters,
-			fields=fields,
-			or_filters=or_filters,
-			order_by="enrollments desc",
-			start=max(start - len(featured), 0),
-			page_length=remaining,
-		)
+    elif type == "unpaid":
+        filters["paid_certificate"] = 0
 
-	courses = get_enrollment_details(courses)
-	courses = get_course_card_details(courses)
-	return courses
+    elif type == "published":
+        filters["published"] = 1
+
+    elif type == "unpublished":
+        filters["published"] = 0
+
+    elif type == "enrolled":
+        enrolled_courses = frappe.get_all(
+            "LMS Enrollment",
+            filters={"member": user},
+            pluck="course",
+        )
+
+        filters["name"] = (
+            ["in", enrolled_courses]
+            if enrolled_courses
+            else ["in", [""]]
+        )
+
+    elif type == "all":
+        pass
+
+    else:
+        frappe.throw(
+            "Invalid type. Allowed values: all, enrolled, paid, "
+            "unpaid, published, unpublished."
+        )
+
+    filters, or_filters, show_featured = update_course_filters(filters)
+
+    fields = get_course_fields()
+    page_length = resolve_page_length(limit_page_length)
+    start = cint(start)
+
+    featured = (
+        get_featured_courses(
+            filters.copy(),
+            or_filters,
+            fields,
+            start + page_length,
+        )
+        if show_featured
+        else []
+    )
+
+    courses = featured[start : start + page_length]
+    remaining = page_length - len(courses)
+
+    if remaining > 0:
+        courses = courses + frappe.get_all(
+            "LMS Course",
+            filters=filters,
+            fields=fields,
+            or_filters=or_filters,
+            order_by="enrollments desc",
+            start=max(start - len(featured), 0),
+            page_length=remaining,
+        )
+
+    courses = get_enrollment_details(courses)
+    courses = get_course_card_details(courses)
+
+    return courses
 
 
 # ============================================================
@@ -9083,3 +9140,81 @@ def delete_lesson_highlight(lesson: str, highlighted_text: str):
 def get_my_notes(course: str = None):
     return _get_my_notes(course=course)
 
+@frappe.whitelist(allow_guest=True)
+def get_certificate_templates():
+    templates = frappe.get_all(
+        "Print Format",
+        filters={
+            "doc_type": "LMS Certificate",
+            "disabled": 0
+        },
+        fields=["name", "doc_type", "custom_format"],
+        order_by="name asc"
+    )
+
+    return templates
+
+
+
+import frappe
+from frappe import _
+from frappe.utils.pdf import get_pdf
+
+
+@frappe.whitelist(allow_guest=True)
+def preview_certificate(template_name):
+    try:
+        if not template_name:
+            frappe.throw(_("Template name is required"))
+
+        allowed_templates = [
+            "StrideNEX Classic Certificate",
+            "StrideNEX Premium Gold",
+            "StrideNEX Modern Corporate",
+            "StrideNEX Creative Pathways"
+        ]
+
+        if template_name not in allowed_templates:
+            frappe.throw(_("Invalid certificate template"))
+
+        if not frappe.db.exists("Print Format", template_name):
+            frappe.throw(_("Certificate template not found"))
+
+        template = frappe.get_doc("Print Format", template_name)
+
+        if template.disabled or template.doc_type != "LMS Certificate":
+            frappe.throw(_("Invalid certificate template"))
+
+        # Create temporary document without saving
+        doc = frappe.new_doc("LMS Certificate")
+
+        doc.update({
+            "member": "Administrator",
+            "course": "",
+            "issue_date": frappe.utils.nowdate()
+        })
+
+        doc.name = "CERTIFICATE-PREVIEW"
+
+        # Generate HTML using selected Print Format
+        html = frappe.get_print(
+            doctype="LMS Certificate",
+            name=doc.name,
+            print_format=template_name,
+            doc=doc,
+            as_pdf=False
+        )
+
+        # Generate PDF
+        pdf = get_pdf(html)
+
+        frappe.local.response.filename = "certificate_preview.pdf"
+        frappe.local.response.filecontent = pdf
+        frappe.local.response.type = "pdf"
+
+    except Exception:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Certificate Preview Error"
+        )
+        raise

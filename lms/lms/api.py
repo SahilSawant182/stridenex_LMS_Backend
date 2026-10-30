@@ -3635,7 +3635,7 @@ def get_system_preferences():
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_notifications(
 	page: int = 1,
 	page_size: int = 20,
@@ -3663,7 +3663,15 @@ def get_notifications(
 	"""
 	user = frappe.session.user
 	if user == "Guest":
-		frappe.throw(_("Please login to view notifications."), frappe.PermissionError)
+		return {
+			"notifications": [],
+			"pagination": {
+				"page": 1,
+				"page_size": int(page_size),
+				"total": 0,
+				"unread_count": 0,
+			},
+		}
 
 	page = max(1, int(page))
 	page_size = min(max(1, int(page_size)), 100)
