@@ -15,10 +15,7 @@ from frappe import _
 
 @frappe.whitelist()
 def create_default_certificate(instructor, certificate):
-    """
-    Create or replace instructor's default certificate.
-    Only one default certificate is allowed per instructor.
-    """
+ 
 
     try:
         # Validate instructor

@@ -215,7 +215,7 @@ def is_certified(course):
 
 
 @frappe.whitelist()
-def create_certificate(course: str):
+def create_certificate(course: str,template):
 	certificate = is_certified(course)
 	if certificate:
 		return frappe.db.get_value(
@@ -224,7 +224,7 @@ def create_certificate(course: str):
 
 	else:
 		validate_certification_eligibility(course)
-		default_certificate_template = get_default_certificate_template()
+		default_certificate_template = template
 		certificate = frappe.get_doc(
 			{
 				"doctype": "LMS Certificate",
@@ -332,3 +332,111 @@ def get_permission_query_conditions(user):
 def on_doctype_update():
 	# Backs the locking (member, course, batch_name) read in api.save_*_details.
 	frappe.db.add_index("LMS Certificate", ["member", "course", "batch_name"])
+
+
+
+@frappe.whitelist()
+def create_student_certificate(course: str):
+    certificate = is_certified(course)
+
+    if certificate:
+        return frappe.db.get_value(
+            "LMS Certificate",
+            certificate,
+            ["name", "course", "template"],
+            as_dict=True
+        )
+    validate_certification_eligibility(course)
+
+    # Get course instructor
+    instructor = frappe.db.get_value(
+        "LMS Course",
+        course,
+        "owner"
+    )
+
+    # Fetch instructor's default certificate
+    default_template = frappe.db.get_value(
+        "Default Certificate",
+        {"instructor": instructor},
+        "link_fsxq"
+    )
+
+   
+    if not default_template:
+        frappe.throw(
+            "No default certificate assigned to this instructor."
+        )
+
+    # Validate Print Format
+    if not frappe.db.exists("Print Format", default_template):
+        frappe.throw("Certificate template does not exist.")
+
+    # Create student certificate
+    certificate = frappe.get_doc({
+        "doctype": "LMS Certificate",
+        "member": frappe.session.user,
+        "course": course,
+        "issue_date": nowdate(),
+        "template": default_template
+    })
+
+    certificate.insert(ignore_permissions=True)
+
+    return {
+        "name": certificate.name,
+        "course": certificate.course,
+        "member": certificate.member,
+        "template": certificate.template,
+        "issue_date": certificate.issue_date
+    }
+
+
+@frappe.whitelist()
+def get_student_certificate(course=None, student=None):
+    try:
+        filters = {}
+
+        # Default to logged-in student
+        if not student:
+            student = frappe.session.user
+
+        filters["member"] = student
+
+        if course:
+            if not frappe.db.exists("LMS Course", course):
+                frappe.throw("Course does not exist.")
+
+            filters["course"] = course
+
+        if not frappe.db.exists("User", student):
+            frappe.throw("Student does not exist.")
+
+        certificates = frappe.get_all(
+            "LMS Certificate",
+            filters=filters,
+            fields=[
+                "name",
+                "course",
+                "member",
+                "template",
+                "issue_date"
+            ],
+            order_by="issue_date desc"
+        )
+
+        return {
+            "status": "success",
+            "count": len(certificates),
+            "data": certificates
+        }
+
+    except Exception as e:
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Get Student Certificate API Error"
+        )
+        return {
+            "status": "error",
+            "message": str(e)
+        }

@@ -9218,3 +9218,317 @@ def preview_certificate(template_name):
             "Certificate Preview Error"
         )
         raise
+
+
+# ============================================================
+# UNIFIED USER PAYMENT HISTORY API (STUDENTS & MENTORS)
+# ============================================================
+
+@frappe.whitelist()
+def get_user_payment_history(user=None, category=None, page=1, page_length=50):
+    """
+    Unified Payment History API for both LMS and StrideNex user profiles.
+    Aggregates historical transactions across:
+      1. Plan Subscriptions (`Subscription History`) - Students & Mentors/Instructors
+      2. Mentorship Sessions (`Mentor Session Booking`) - Booked 1-on-1 sessions
+      3. Courses & Batches (`LMS Payment`) - Course/batch enrollments
+      4. (Optional Mentor Overview) Sessions conducted & payout status for Mentors
+
+    Parameters:
+      user: Email of the user (defaults to frappe.session.user).
+            Non-administrators can only query their own history.
+      category: Filter by "all", "plan", "mentorship", "course", or "conducted_session".
+      page: Page number (1-indexed, default 1).
+      page_length: Records per page (default 50).
+    """
+    current_user = frappe.session.user
+    if not current_user or current_user == "Guest":
+        return error("Authentication required. Please log in to view payment history.", 401)
+
+    target_user = (user or current_user).strip()
+
+    # Permission verification
+    is_admin = is_site_administrator(current_user) or "System Manager" in frappe.get_roles(current_user)
+    if not is_admin and target_user != current_user:
+        return error("Permission denied. You can only view your own payment history.", 403)
+
+    user_roles = set(frappe.get_roles(target_user))
+    is_mentor = bool(user_roles.intersection(ALLOWED_INSTRUCTOR_ROLES - {"System Manager", "Administrator", "Moderator"})) or bool(user_roles.intersection({"Mentor", "Instructor"}))
+    is_student = "Student" in user_roles or not is_mentor
+
+    user_full_name = frappe.db.get_value("User", target_user, "full_name") or target_user
+
+    # 1. Plan Subscriptions (Subscription History)
+    plans = []
+    if frappe.db.table_exists("Subscription History"):
+        try:
+            sh_records = frappe.get_all(
+                "Subscription History",
+                filters={"customer_email": target_user},
+                fields=[
+                    "name", "customer_name", "customer_email", "package_name", "package_type",
+                    "app_name", "duration", "amount", "currency", "discount", "payment_status",
+                    "purchase_date", "expiry_date", "sales_invoice_no", "payment_entry_no",
+                    "razorpay_payment_id", "creation"
+                ],
+                order_by="creation desc"
+            )
+            for r in sh_records:
+                status = (r.payment_status or "Paid").capitalize()
+                invoice_url = None
+                if r.sales_invoice_no:
+                    invoice_url = f"/api/method/frappe.utils.print_format.download_pdf?doctype=Sales+Invoice&name={r.sales_invoice_no}&format=Standard"
+
+                desc_parts = []
+                if r.package_type:
+                    desc_parts.append(str(r.package_type))
+                if r.duration:
+                    desc_parts.append(str(r.duration))
+                desc = " • ".join(desc_parts) if desc_parts else "Subscription Plan"
+
+                plans.append({
+                    "id": r.name,
+                    "category": "plan",
+                    "category_label": "Plan Subscription",
+                    "title": r.package_name or "Subscription Plan",
+                    "description": desc,
+                    "amount": flt(r.amount or 0),
+                    "currency": r.currency or "INR",
+                    "status": status,
+                    "status_badge": "success" if status.lower() in ("paid", "completed", "active") else ("danger" if status.lower() in ("failed", "cancelled") else "warning"),
+                    "date": str(r.purchase_date or (r.creation.date() if r.creation else "")),
+                    "created_at": str(r.creation) if r.creation else None,
+                    "payment_id": r.razorpay_payment_id or "",
+                    "invoice_no": r.sales_invoice_no or r.name,
+                    "invoice_url": invoice_url,
+                    "download_url": invoice_url,
+                    "meta": {
+                        "package_name": r.package_name,
+                        "package_type": r.package_type,
+                        "duration": r.duration,
+                        "purchase_date": str(r.purchase_date) if r.purchase_date else None,
+                        "expiry_date": str(r.expiry_date) if r.expiry_date else None,
+                        "sales_invoice_no": r.sales_invoice_no,
+                        "payment_entry_no": r.payment_entry_no
+                    }
+                })
+        except Exception as e:
+            frappe.log_error(f"Error fetching Subscription History for {target_user}: {str(e)}", "get_user_payment_history")
+
+    # 2. Mentorship Sessions (Mentor Session Booking)
+    sessions = []
+    if frappe.db.table_exists("Mentor Session Booking"):
+        try:
+            msb_records = frappe.get_all(
+                "Mentor Session Booking",
+                filters={"student": target_user},
+                fields=[
+                    "name", "student", "mentor", "topic", "session_date", "from_time", "to_time",
+                    "duration", "amount_paid", "status", "payment_reference", "meeting_link",
+                    "creation"
+                ],
+                order_by="creation desc"
+            )
+            for r in msb_records:
+                mentor_name = frappe.db.get_value("User", r.mentor, "full_name") or r.mentor
+                status = (r.status or "Confirmed").capitalize()
+
+                time_details = []
+                if r.session_date:
+                    time_details.append(str(r.session_date))
+                if r.from_time:
+                    time_details.append(f"at {str(r.from_time)[:5]}")
+                time_str = " ".join(time_details)
+
+                desc = f"Mentor: {mentor_name}"
+                if time_str:
+                    desc += f" • {time_str}"
+
+                sessions.append({
+                    "id": r.name,
+                    "category": "mentorship",
+                    "category_label": "Mentorship Session",
+                    "title": f"Mentorship: {r.topic or '1-on-1 Session'}",
+                    "description": desc,
+                    "amount": flt(r.amount_paid or 0),
+                    "currency": "INR",
+                    "status": status,
+                    "status_badge": "success" if status.lower() in ("completed", "confirmed", "booked") else ("danger" if status.lower() in ("cancelled", "rejected") else "warning"),
+                    "date": str(r.session_date or (r.creation.date() if r.creation else "")),
+                    "created_at": str(r.creation) if r.creation else None,
+                    "payment_id": r.payment_reference or "",
+                    "invoice_no": r.name,
+                    "invoice_url": None,
+                    "download_url": None,
+                    "meta": {
+                        "mentor_email": r.mentor,
+                        "mentor_name": mentor_name,
+                        "topic": r.topic,
+                        "session_date": str(r.session_date) if r.session_date else None,
+                        "from_time": str(r.from_time) if r.from_time else None,
+                        "to_time": str(r.to_time) if r.to_time else None,
+                        "duration": r.duration,
+                        "meeting_link": r.meeting_link,
+                        "booking_status": r.status
+                    }
+                })
+        except Exception as e:
+            frappe.log_error(f"Error fetching Mentor Session Booking for {target_user}: {str(e)}", "get_user_payment_history")
+
+    # 3. Courses & Batches (LMS Payment)
+    courses = []
+    if frappe.db.table_exists("LMS Payment"):
+        try:
+            lp_records = frappe.get_all(
+                "LMS Payment",
+                filters={"member": target_user},
+                fields=[
+                    "name", "member", "billing_name", "payment_for_document_type", "payment_for_document",
+                    "payment_received", "amount", "amount_with_gst", "original_amount", "discount_amount",
+                    "currency", "coupon_code", "payment_id", "order_id", "creation"
+                ],
+                order_by="creation desc"
+            )
+            for r in lp_records:
+                doc_type = r.payment_for_document_type or "LMS Course"
+                clean_type = doc_type.replace("LMS ", "")
+                item_title = r.payment_for_document or "Course"
+                if r.payment_for_document:
+                    if doc_type == "LMS Course" and frappe.db.exists("LMS Course", r.payment_for_document):
+                        item_title = frappe.db.get_value("LMS Course", r.payment_for_document, "title") or item_title
+                    elif doc_type == "LMS Batch" and frappe.db.exists("LMS Batch", r.payment_for_document):
+                        item_title = frappe.db.get_value("LMS Batch", r.payment_for_document, "title") or item_title
+
+                is_paid = bool(r.payment_received)
+                status = "Paid" if is_paid else "Pending"
+                slip_view_url = f"/api/method/lms.lms.stride_lms.download_payment_slip?payment_name={r.name}"
+                slip_download_url = f"/api/method/lms.lms.stride_lms.download_payment_slip?payment_name={r.name}&as_attachment=1"
+
+                courses.append({
+                    "id": r.name,
+                    "category": "course",
+                    "category_label": f"{clean_type} Purchase",
+                    "title": item_title,
+                    "description": f"{clean_type} • {r.payment_for_document or ''}".strip(),
+                    "amount": flt(r.amount_with_gst or r.amount or 0),
+                    "currency": r.currency or "INR",
+                    "status": status,
+                    "status_badge": "success" if is_paid else "warning",
+                    "date": str(r.creation.date()) if r.creation else "",
+                    "created_at": str(r.creation) if r.creation else None,
+                    "payment_id": r.payment_id or r.order_id or "",
+                    "invoice_no": r.name,
+                    "invoice_url": slip_view_url,
+                    "download_url": slip_download_url,
+                    "meta": {
+                        "document_type": r.payment_for_document_type,
+                        "document_name": r.payment_for_document,
+                        "order_id": r.order_id,
+                        "coupon_code": r.coupon_code,
+                        "original_amount": flt(r.original_amount or 0),
+                        "discount_amount": flt(r.discount_amount or 0)
+                    }
+                })
+        except Exception as e:
+            frappe.log_error(f"Error fetching LMS Payment for {target_user}: {str(e)}", "get_user_payment_history")
+
+    # 4. For Mentors: Conducted Sessions & Earnings Overview
+    mentor_conducted_sessions = []
+    if is_mentor and frappe.db.table_exists("Mentor Session Booking"):
+        try:
+            conducted = frappe.get_all(
+                "Mentor Session Booking",
+                filters={"mentor": target_user},
+                fields=[
+                    "name", "student", "topic", "session_date", "from_time", "to_time",
+                    "duration", "amount_paid", "status", "payout_status", "payout_reference",
+                    "creation"
+                ],
+                order_by="creation desc"
+            )
+            for c in conducted:
+                student_name = frappe.db.get_value("User", c.student, "full_name") or c.student
+                p_status = c.payout_status or ("Paid" if c.status == "Completed" else "Pending")
+                mentor_conducted_sessions.append({
+                    "id": c.name,
+                    "category": "conducted_session",
+                    "category_label": "Mentorship Conducted",
+                    "title": f"Session: {c.topic or 'Mentorship'}",
+                    "description": f"Student: {student_name} • {c.session_date or ''}".strip(),
+                    "amount": flt(c.amount_paid or 0),
+                    "currency": "INR",
+                    "status": c.status or "Completed",
+                    "payout_status": p_status,
+                    "status_badge": "success" if c.status == "Completed" else "warning",
+                    "date": str(c.session_date or (c.creation.date() if c.creation else "")),
+                    "created_at": str(c.creation) if c.creation else None,
+                    "student_email": c.student,
+                    "student_name": student_name,
+                    "payout_reference": c.payout_reference
+                })
+        except Exception as e:
+            frappe.log_error(f"Error fetching mentor conducted sessions for {target_user}: {str(e)}", "get_user_payment_history")
+
+    # Combine and sort all historical payments
+    all_payments = plans + sessions + courses
+
+    def _get_sort_key(item):
+        return item.get("created_at") or item.get("date") or ""
+
+    all_payments.sort(key=_get_sort_key, reverse=True)
+
+    # Filter by category if requested
+    filtered = all_payments
+    if category and category.lower() != "all":
+        cat_lower = category.lower().strip()
+        filtered = [p for p in all_payments if p["category"].lower() == cat_lower]
+
+    total_spent = sum(flt(p["amount"]) for p in all_payments if p["status"].lower() in ("paid", "completed", "confirmed", "booked"))
+    plans_spent = sum(flt(p["amount"]) for p in plans if p["status"].lower() in ("paid", "completed", "active"))
+    sessions_spent = sum(flt(p["amount"]) for p in sessions if p["status"].lower() in ("paid", "completed", "confirmed", "booked"))
+    courses_spent = sum(flt(p["amount"]) for p in courses if p["status"].lower() == "paid")
+    mentor_earnings = sum(flt(c["amount"]) for c in mentor_conducted_sessions if c["status"].lower() == "completed")
+
+    # Pagination
+    page = max(1, cint(page))
+    page_length = min(max(1, cint(page_length)), 100)
+    start = (page - 1) * page_length
+    end = start + page_length
+    paginated = filtered[start:end]
+
+    return success({
+        "user_info": {
+            "email": target_user,
+            "full_name": user_full_name,
+            "roles": list(user_roles),
+            "is_mentor": is_mentor,
+            "is_student": is_student
+        },
+        "summary": {
+            "currency": "INR",
+            "total_spent": round(total_spent, 2),
+            "total_transactions": len(all_payments),
+            "plans_count": len(plans),
+            "plans_spent": round(plans_spent, 2),
+            "sessions_count": len(sessions),
+            "sessions_spent": round(sessions_spent, 2),
+            "courses_count": len(courses),
+            "courses_spent": round(courses_spent, 2),
+            "mentor_sessions_count": len(mentor_conducted_sessions),
+            "mentor_total_earnings": round(mentor_earnings, 2)
+        },
+        "categories": [
+            {"key": "all", "label": "All Payments", "count": len(all_payments)},
+            {"key": "plan", "label": "Subscription Plans", "count": len(plans)},
+            {"key": "mentorship", "label": "Mentorship Sessions", "count": len(sessions)},
+            {"key": "course", "label": "Courses & Batches", "count": len(courses)}
+        ],
+        "pagination": {
+            "page": page,
+            "page_length": page_length,
+            "total_items": len(filtered),
+            "total_pages": (len(filtered) + page_length - 1) // page_length if filtered else 1
+        },
+        "payments": paginated,
+        "mentor_conducted_sessions": mentor_conducted_sessions[:50] if is_mentor else []
+    }, "Payment history retrieved successfully.")
