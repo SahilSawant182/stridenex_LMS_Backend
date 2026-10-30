@@ -9224,7 +9224,7 @@ def preview_certificate(template_name):
 # UNIFIED USER PAYMENT HISTORY API (STUDENTS & MENTORS)
 # ============================================================
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_user_payment_history(user=None, category=None, page=1, page_length=50):
     """
     Unified Payment History API for both LMS and StrideNex user profiles.
