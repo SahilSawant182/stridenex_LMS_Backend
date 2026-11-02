@@ -1654,6 +1654,7 @@ def get_course_fields():
 		"lessons",
 		"enrollments",
 		"rating",
+		"owner"
 	]
 
 

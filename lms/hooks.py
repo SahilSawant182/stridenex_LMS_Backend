@@ -115,6 +115,8 @@ permission_query_conditions = {
 	"LMS Quiz Submission": "lms.lms.permissions.quiz_submission_query_conditions",
 	"LMS Assignment Submission": "lms.lms.permissions.assignment_submission_query_conditions",
 	"LMS Programming Exercise Submission": "lms.lms.permissions.programming_exercise_submission_query_conditions",
+	"LMS Zoom Settings": "lms.lms.doctype.lms_zoom_settings.lms_zoom_settings.get_permission_query_conditions",
+	"LMS Google Meet Settings": "lms.lms.doctype.lms_google_meet_settings.lms_google_meet_settings.get_permission_query_conditions",
 }
 
 has_permission = {
@@ -131,6 +133,8 @@ has_permission = {
 	"Course Lesson": "lms.lms.doctype.course_lesson.course_lesson.has_permission",
 	"LMS Certificate Evaluation": "lms.lms.doctype.lms_certificate_evaluation.lms_certificate_evaluation.has_permission",
 	"LMS Batch Enrollment": "lms.lms.doctype.lms_batch_enrollment.lms_batch_enrollment.has_permission",
+	"LMS Zoom Settings": "lms.lms.doctype.lms_zoom_settings.lms_zoom_settings.has_permission",
+	"LMS Google Meet Settings": "lms.lms.doctype.lms_google_meet_settings.lms_google_meet_settings.has_permission",
 	"File": "lms.lms.permissions.file_has_permission",
 	"LMS Quiz": "lms.lms.permissions.assessment_has_permission",
 	"LMS Assignment": "lms.lms.permissions.assessment_has_permission",

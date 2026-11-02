@@ -248,8 +248,8 @@ def update_course_statistics():
 
 
 
-@frappe.whitelist(methods=["GET"])
-def get_course_progress_bar(course, member=None):
+@frappe.whitelist(methods=["GET", "POST"])
+def get_course_progress_bar(course=None, member=None):
     """
     Get a user's progress bar for a specific course.
 

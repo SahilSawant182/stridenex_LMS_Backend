@@ -77,10 +77,11 @@ def get_user_info():
 		as_dict=1,
 	)
 	user["roles"] = frappe.get_roles(user.name)
-	user.is_instructor = "Course Creator" in user.roles
+	user.is_instructor = bool(set(user.roles).intersection({"Course Creator", "Instructor", "Mentor"}))
 	user.is_moderator = "Moderator" in user.roles
 	user.is_evaluator = "Batch Evaluator" in user.roles
 	user.is_student = not user.is_instructor and not user.is_moderator and not user.is_evaluator
+	user.can_switch_view = bool(user.is_instructor or user.is_moderator)
 	user.is_fc_site = is_fc_site()
 	user.is_system_manager = "System Manager" in user.roles
 	user.sitename = frappe.local.site

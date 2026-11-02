@@ -126,15 +126,18 @@ def signup():
 
         user.insert(ignore_permissions=True)
         update_password(user.name, password)
-        if frappe.db.exists(
-                "Has Role",
-                {"parent": user.name, "role": "LMS Student"}
-            ):
-            frappe.db.delete(
-                "Has Role",
-                {"parent": user.name, "role": "LMS Student"}
-            )
-        user.add_roles(frappe_role)
+
+        # Assign selected role plus learner roles (LMS Student and Student)
+        # so instructors/mentors can also enroll and learn as students
+        roles_to_assign = [frappe_role]
+        if frappe_role in ["Instructor", "Mentor"]:
+            roles_to_assign.extend(["LMS Student", "Student"])
+        elif frappe_role == "Student":
+            roles_to_assign.append("LMS Student")
+        else:
+            roles_to_assign.append("LMS Student")
+
+        user.add_roles(*list(dict.fromkeys(roles_to_assign)))
 
         # -----------------------------------
         # Send Welcome Email Notification
@@ -191,16 +194,29 @@ def login(usr, pwd):
             # Get user roles
             roles = frappe.get_roles(user)
 
+            # Auto-ensure learner roles (LMS Student & Student) for instructors/mentors
+            is_instructor = bool(set(roles).intersection({"Instructor", "Mentor", "Course Creator", "Moderator", "System Manager", "Administrator"}))
+            if is_instructor and "LMS Student" not in roles:
+                user_doc = frappe.get_doc("User", user)
+                missing = [r for r in ["LMS Student", "Student"] if r not in roles]
+                if missing:
+                    user_doc.add_roles(*missing)
+                    frappe.db.commit()
+                roles = frappe.get_roles(user)
+
             # Remove default roles if needed
             ignore_roles = ["All", "Guest"]
             roles = [r for r in roles if r not in ignore_roles]
            
             user_image = frappe.db.get_value("User", user, "user_image")
+            is_student = "LMS Student" in roles or "Student" in roles
 
             frappe.response["user"] = user
             frappe.response["roles"] = roles
-         
             frappe.response["user_image"] = user_image
+            frappe.response["is_instructor"] = is_instructor
+            frappe.response["is_student"] = is_student
+            frappe.response["can_switch_view"] = is_instructor
             frappe.response["key_details"] = generate_key(user)
 
         gen_response(200, frappe.response["message"])

@@ -176,7 +176,9 @@ def create_course(
         return error(str(e), 500)
 
 @frappe.whitelist()
-def get_course(name):
+def get_course(name=None, **kwargs):
+    if not name:
+        return error("Course name is required", 400)
     try:
         # Fetch course document
         course = frappe.get_doc("LMS Course", name)
@@ -4058,7 +4060,7 @@ def enroll_student(course):
 
         is_published = cint(frappe.db.get_value("LMS Course", course, "published"))
         roles = set(frappe.get_roles(member)) if member else set()
-        is_admin_user = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Course Creator"}))
+        is_admin_user = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Course Creator", "Instructor", "Mentor"}))
         if not is_published and not is_admin_user:
             return error(
                 "You cannot enroll in an unpublished course.",
@@ -5278,7 +5280,9 @@ def get_course_outline(course: str, progress: bool = False) -> list:
 
 @frappe.whitelist(allow_guest=True)
 @rate_limit(limit=500, seconds=60 * 60)
-def get_reviews(course: str):
+def get_reviews(course: str = None, **kwargs):
+	if not course:
+		return []
 	reviews = frappe.get_all(
 		"LMS Course Review",
 		{"course": course},
@@ -6135,11 +6139,13 @@ def enroll_in_batch_api(batch):
 
 
 @frappe.whitelist()
-def get_course_with_enrollment(name):
+def get_course_with_enrollment(name=None, **kwargs):
     """
     Return full course data (with chapters and lessons) plus enrollment
     and pricing metadata for the current user.
     """
+    if not name:
+        return error("Course name is required", 400)
     try:
         member = frappe.session.user
         course = frappe.get_doc("LMS Course", name)

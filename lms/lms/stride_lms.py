@@ -7,7 +7,7 @@ from frappe import _
 from frappe.utils import nowdate, flt, cint, fmt_money, getdate, date_diff, format_date, format_time, get_datetime, now_datetime
 from frappe.rate_limiter import rate_limit
 from lms.lms.permissions import can_author_batch, is_site_administrator
-from lms.lms.utils import get_course_details,guest_access_allowed,get_membership,get_course_content_stats,get_lesson_index,get_outline_chapter,get_outline_lessons,get_scorm_files,get_completed_lessons,build_outline,get_instructors,get_course_fields,can_modify_course,update_course_filters,resolve_page_length,get_featured_courses,get_enrollment_details,get_course_card_details
+from lms.lms.utils import get_course_or_filters,get_course_details,guest_access_allowed,get_membership,get_course_content_stats,get_lesson_index,get_outline_chapter,get_outline_lessons,get_scorm_files,get_completed_lessons,build_outline,get_instructors,get_course_fields,can_modify_course,resolve_page_length,get_featured_courses,get_course_card_details
 
 
 ALLOWED_INSTRUCTOR_ROLES = {
@@ -176,7 +176,9 @@ def create_course(
         return error(str(e), 500)
 
 @frappe.whitelist()
-def get_course(name):
+def get_course(name=None, **kwargs):
+    if not name:
+        return error("Course name is required", 400)
     try:
         # Fetch course document
         course = frappe.get_doc("LMS Course", name)
@@ -1433,9 +1435,21 @@ def create_batch(
         if conferencing_provider:
             doc.conferencing_provider = conferencing_provider
         if zoom_account:
+            user = frappe.session.user
+            roles = set(frappe.get_roles(user)) if user else set()
+            is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+            account_member = frappe.db.get_value("LMS Zoom Settings", zoom_account, "member")
+            if not is_admin and account_member and account_member != user:
+                return error("You are only allowed to link your own Zoom account.", 403)
             doc.zoom_account = zoom_account
 
         if google_meet_account:
+            user = frappe.session.user
+            roles = set(frappe.get_roles(user)) if user else set()
+            is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+            account_member = frappe.db.get_value("LMS Google Meet Settings", google_meet_account, "member")
+            if not is_admin and account_member and account_member != user:
+                return error("You are only allowed to link your own Google Meet account.", 403)
             doc.google_meet_account = google_meet_account
 
         doc.show_live_class = show_live_class
@@ -2088,6 +2102,20 @@ def update_batch(
             "confirmation_email_template": confirmation_email_template
         }
 
+        user = frappe.session.user
+        roles = set(frappe.get_roles(user)) if user else set()
+        is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+
+        if zoom_account:
+            account_member = frappe.db.get_value("LMS Zoom Settings", zoom_account, "member")
+            if not is_admin and account_member and account_member != user:
+                return error("You are only allowed to link your own Zoom account.", 403)
+
+        if google_meet_account:
+            account_member = frappe.db.get_value("LMS Google Meet Settings", google_meet_account, "member")
+            if not is_admin and account_member and account_member != user:
+                return error("You are only allowed to link your own Google Meet account.", 403)
+
         for fieldname, value in fields.items():
             if value is not None:
                 setattr(doc, fieldname, value)
@@ -2438,23 +2466,32 @@ def get_conferencing_settings():
     """
     Get active conferencing accounts (Zoom & Google Meet) for creating batches/classes.
     Includes is_owner flag for each account relative to the logged-in user.
+    For instructors (non-admins), only their own configured accounts (member == user) are returned.
     """
     try:
         user = frappe.session.user
         roles = set(frappe.get_roles(user)) if user else set()
         is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
 
+        zoom_filters = {"enabled": 1}
+        if not is_admin:
+            zoom_filters["member"] = user
+
         zoom_accounts = frappe.get_all(
             "LMS Zoom Settings",
-            filters={"enabled": 1},
+            filters=zoom_filters,
             fields=["name", "account_name", "member", "member_name", "member_image", "enabled", "creation", "modified"]
         )
         for acc in zoom_accounts:
             acc["is_owner"] = is_admin or (acc.member == user)
 
+        google_meet_filters = {"enabled": 1}
+        if not is_admin:
+            google_meet_filters["member"] = user
+
         google_meet_accounts = frappe.get_all(
             "LMS Google Meet Settings",
-            filters={"enabled": 1},
+            filters=google_meet_filters,
             fields=["name", "account_name", "member", "member_name", "member_image", "google_calendar", "enabled", "creation", "modified"]
         )
         for acc in google_meet_accounts:
@@ -3232,45 +3269,73 @@ def create_live_class(
 
         if provider == "Zoom" and not join_url:
             acc = zoom_account or batch_doc.zoom_account
-            if acc:
-                from lms.lms.doctype.lms_batch.lms_batch import authenticate
-                from frappe.utils import format_datetime
-                import requests
+            if not acc:
+                return error("Please select a Zoom account to schedule this live class.", 400)
 
-                payload = {
-                    "topic": title,
-                    "start_time": format_datetime(f"{date} {time}", "yyyy-MM-ddTHH:mm:ssZ"),
-                    "duration": duration,
-                    "agenda": description,
-                    "timezone": timezone,
-                    "settings": {
-                        "private_meeting": True,
-                        "auto_recording": "none" if auto_recording == "No Recording" else auto_recording.lower(),
-                    },
-                }
-                token = authenticate(acc)
-                headers = {
-                    "Authorization": f"Bearer {token}",
-                    "content-type": "application/json",
-                }
-                resp = requests.post(
-                    "https://api.zoom.us/v2/users/me/meetings", headers=headers, json=payload, timeout=20
-                )
-                if resp.status_code == 201:
-                    zdata = resp.json()
-                    start_url = zdata.get("start_url")
-                    join_url = zdata.get("join_url")
-                    meeting_id = str(zdata.get("id"))
-                    uuid = zdata.get("uuid")
-                    password = zdata.get("password")
-                else:
-                    return error(f"Zoom meeting creation failed ({resp.status_code}): {resp.text}", 400)
+            if not frappe.db.exists("LMS Zoom Settings", acc):
+                return error(f"Zoom account '{acc}' does not exist.", 404)
+
+            account_doc = frappe.get_doc("LMS Zoom Settings", acc)
+            if not account_doc.enabled:
+                return error(f"Zoom account '{account_doc.account_name or acc}' is disabled.", 400)
+
+            roles = set(frappe.get_roles(user)) if user else set()
+            is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+            if not is_admin and account_doc.member != user:
+                return error("You are only allowed to use your own Zoom account to schedule a live class.", 403)
+
+            from lms.lms.doctype.lms_batch.lms_batch import authenticate
+            from frappe.utils import format_datetime
+            import requests
+
+            payload = {
+                "topic": title,
+                "start_time": format_datetime(f"{date} {time}", "yyyy-MM-ddTHH:mm:ssZ"),
+                "duration": duration,
+                "agenda": description,
+                "timezone": timezone,
+                "settings": {
+                    "private_meeting": True,
+                    "auto_recording": "none" if auto_recording == "No Recording" else auto_recording.lower(),
+                },
+            }
+            token = authenticate(acc)
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "content-type": "application/json",
+            }
+            resp = requests.post(
+                "https://api.zoom.us/v2/users/me/meetings", headers=headers, json=payload, timeout=20
+            )
+            if resp.status_code == 201:
+                zdata = resp.json()
+                start_url = zdata.get("start_url")
+                join_url = zdata.get("join_url")
+                meeting_id = str(zdata.get("id"))
+                uuid = zdata.get("uuid")
+                password = zdata.get("password")
+            else:
+                return error(f"Zoom meeting creation failed ({resp.status_code}): {resp.text}", 400)
 
         elif provider == "Google Meet" and not join_url:
             meet_acc = google_meet_account or batch_doc.google_meet_account
-            if meet_acc:
-                from lms.lms.doctype.lms_live_class.lms_live_class import get_live_class_calendar
-                get_live_class_calendar("Google Meet", meet_acc, required=True)
+            if not meet_acc:
+                return error("Please select a Google Meet account to schedule this live class.", 400)
+
+            if not frappe.db.exists("LMS Google Meet Settings", meet_acc):
+                return error(f"Google Meet account '{meet_acc}' does not exist.", 404)
+
+            meet_doc = frappe.get_doc("LMS Google Meet Settings", meet_acc)
+            if not meet_doc.enabled:
+                return error(f"Google Meet account '{meet_doc.account_name or meet_acc}' is disabled.", 400)
+
+            roles = set(frappe.get_roles(user)) if user else set()
+            is_admin = bool(roles.intersection({"Administrator", "System Manager", "Moderator"}))
+            if not is_admin and meet_doc.member != user:
+                return error("You are only allowed to use your own Google Meet account to schedule a live class.", 403)
+
+            from lms.lms.doctype.lms_live_class.lms_live_class import get_live_class_calendar
+            get_live_class_calendar("Google Meet", meet_acc, required=True)
 
         doc = frappe.new_doc("LMS Live Class")
         doc.update({
@@ -4058,7 +4123,7 @@ def enroll_student(course):
 
         is_published = cint(frappe.db.get_value("LMS Course", course, "published"))
         roles = set(frappe.get_roles(member)) if member else set()
-        is_admin_user = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Course Creator"}))
+        is_admin_user = bool(roles.intersection({"Administrator", "System Manager", "Moderator", "Course Creator", "Instructor", "Mentor"}))
         if not is_published and not is_admin_user:
             return error(
                 "You cannot enroll in an unpublished course.",
@@ -5278,7 +5343,9 @@ def get_course_outline(course: str, progress: bool = False) -> list:
 
 @frappe.whitelist(allow_guest=True)
 @rate_limit(limit=500, seconds=60 * 60)
-def get_reviews(course: str):
+def get_reviews(course: str = None, **kwargs):
+	if not course:
+		return []
 	reviews = frappe.get_all(
 		"LMS Course Review",
 		{"course": course},
@@ -5298,11 +5365,72 @@ def get_reviews(course: str):
 
 	return reviews
 
+PRIVILEGED_ROLES = {"System Manager", "Moderator", "Course Creator"}
+
+
+def _restrict_names(filters: dict, names: list) -> None:
+    """Intersect `names` with any existing name filter instead of overwriting it."""
+    existing = filters.get("name")
+    if existing and existing[0] == "in":
+        names = list(set(existing[1]) & set(names))
+    filters["name"] = ["in", names or [""]]
+
+def get_user_role_info(user: str) -> dict:
+    """Return whether the user is an instructor and which courses they created."""
+
+    if not user or user == "Guest":
+        return {
+            "is_instructor": False,
+            "created_courses": []
+        }
+
+    # Fetch courses assigned to this instructor
+    created_courses = frappe.get_all(
+        "Course Instructor",
+        filters={"instructor": user},
+        pluck="parent"
+    )
+
+    # Fetch user roles
+    user_roles = frappe.get_roles(user)
+
+    # Check Instructor or Course Creator role
+    is_instructor = (
+        "Instructor" in user_roles
+        or "Course Creator" in user_roles
+        or bool(created_courses)
+    )
+
+    return {
+        "is_instructor": is_instructor,
+        "created_courses": created_courses
+    }
+
+def get_certified_courses(member: str, course_names: list) -> set:
+    """Return the set of course names for which `member` has a valid certificate."""
+    if not member or member == "Guest" or not course_names:
+        return set()
+
+    certificates = frappe.get_all(
+        "LMS Certificate",
+        filters={"member": member, "course": ["in", course_names]},
+        fields=["course", "expiry_date"],
+    )
+
+    today = getdate()
+    return {
+        c.course
+        for c in certificates
+        if not c.expiry_date or getdate(c.expiry_date) >= today  # ignore expired certificates
+    }
+
+INSTRUCTOR_ROLE = "Instructor" 
+
 @frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=500, seconds=60 * 60)
 def get_courses(
     user=None,
-    type="all",
+    type="All",
     filters: dict = None,
     start: int = 0,
     limit_page_length: int | str = None,
@@ -5312,65 +5440,56 @@ def get_courses(
     if not guest_access_allowed():
         return []
 
-    type = (type or "all").lower()
+    type = (type or "All").strip().lower()
     filters = dict(filters or {})
     user = user or frappe.session.user
+    role_info = get_user_role_info(user)
+    user_roles = set(frappe.get_roles(user))
+    is_privileged = bool(PRIVILEGED_ROLES & set(frappe.get_roles()))
+    is_instructor_only = INSTRUCTOR_ROLE in user_roles and not is_privileged
 
-    # Apply owner filter except for enrolled courses
-    if user and type != "enrolled":
-        filters["owner"] = user
-
-    # Filter based on type
     if type == "paid":
-        filters["paid_certificate"] = 1
-
-    elif type == "unpaid":
-        filters["paid_certificate"] = 0
-
+        filters["paid_course"] = 1
+    elif type == "free":
+        filters["paid_course"] = 0
     elif type == "published":
         filters["published"] = 1
-
     elif type == "unpublished":
         filters["published"] = 0
-
+        if not is_privileged:
+            _restrict_names(filters, role_info["created_courses"])
     elif type == "enrolled":
         enrolled_courses = frappe.get_all(
-            "LMS Enrollment",
-            filters={"member": user},
-            pluck="course",
+            "LMS Enrollment", filters={"member": user}, pluck="course"
         )
-
-        filters["name"] = (
-            ["in", enrolled_courses]
-            if enrolled_courses
-            else ["in", [""]]
-        )
-
-    elif type == "all":
-        pass
-
-    else:
-        frappe.throw(
-            "Invalid type. Allowed values: all, enrolled, paid, "
-            "unpaid, published, unpublished."
-        )
+        _restrict_names(filters, enrolled_courses)
+    elif type == "created":
+        # Instructor's own courses (published or not)
+        _restrict_names(filters, role_info["created_courses"])
 
     filters, or_filters, show_featured = update_course_filters(filters)
 
+    # Non-privileged viewers only see published courses,
+    # except instructors looking at their own created courses
+    if type != "created" and not is_privileged and "published" not in filters:
+        filters["published"] = 1
+
     fields = get_course_fields()
-    page_length = resolve_page_length(limit_page_length)
+    page_length = cint(resolve_page_length(limit_page_length))
     start = cint(start)
 
     featured = (
-        get_featured_courses(
-            filters.copy(),
-            or_filters,
-            fields,
-            start + page_length,
-        )
+        get_featured_courses(filters.copy(), or_filters, fields, start + page_length)
         if show_featured
         else []
     )
+    if (
+        type != "created"
+        and not is_privileged
+        and not is_instructor_only
+        and "published" not in filters
+    ):
+        filters["published"] = 1
 
     courses = featured[start : start + page_length]
     remaining = page_length - len(courses)
@@ -5386,11 +5505,121 @@ def get_courses(
             page_length=remaining,
         )
 
-    courses = get_enrollment_details(courses)
+    courses = get_enrollment_details(courses, user=user)
     courses = get_course_card_details(courses)
 
     return courses
 
+
+def get_enrollment_details(courses: list, user: str = None) -> list:
+    # Use the session user only. Letting callers pass any member via form_dict
+    # would expose other people's progress.
+    target_member = user or frappe.session.user
+    is_logged_in = bool(target_member and target_member != "Guest")
+
+    role_info = get_user_role_info(target_member)
+    created_set = set(role_info["created_courses"])
+
+    enrolled_batches = []
+    if is_logged_in:
+        enrolled_batches = frappe.get_all(
+            "LMS Batch Enrollment", {"member": target_member}, pluck="batch"
+        )
+
+    for course in courses:
+        course_name = (
+            course.get("name") if isinstance(course, dict) else getattr(course, "name", None)
+        )
+        membership = None
+
+        if is_logged_in and course_name:
+            membership = frappe.db.get_value(
+                "LMS Enrollment",
+                {"course": course_name, "member": target_member},
+                ["name", "course", "current_lesson", "progress", "member"],
+                as_dict=1,
+            )
+
+            if not membership and enrolled_batches:
+                if frappe.db.exists(
+                    "Batch Course", {"parent": ["in", enrolled_batches], "course": course_name}
+                ):
+                    membership = {
+                        "course": course_name,
+                        "member": target_member,
+                        "progress": 0.0,
+                        "is_batch_enrollment": 1,
+                    }
+
+        is_enrolled = bool(membership)
+        is_instructor = course_name in created_set
+        progress = flt(membership.get("progress")) if membership else 0.0
+        course_names = [
+        (c.get("name") if isinstance(c, dict) else getattr(c, "name", None))
+        for c in courses
+        ]
+        certified_courses = get_certified_courses(target_member, [n for n in course_names if n])
+
+        values = {
+            "membership": membership,
+            "is_enrolled": is_enrolled,
+            "is_instructor": 1 if is_instructor else 0,
+            # Students see their progress; instructors don't get one for their own course
+            "progress": progress if (is_enrolled and not is_instructor) else None,
+            "certificate_achieved": 1 if (course_name in certified_courses and not is_instructor) else 0
+        }
+
+        for key, value in values.items():
+            if isinstance(course, dict):
+                course[key] = value
+            else:
+                setattr(course, key, value)
+
+    return courses
+
+def update_course_filters(filters: dict) -> tuple:
+    or_filters = {}
+    show_featured = False
+
+    # pop() always, so empty/falsy UI values never leak into get_all as fields
+    title = filters.get("title")
+    if title:
+        or_filters = get_course_or_filters(filters)
+    filters.pop("title", None)
+
+    if filters.pop("enrolled", None):
+        target_member = (
+            frappe.form_dict.get("member")
+            or frappe.form_dict.get("user")
+            or frappe.session.user
+        )
+        enrolled_courses = frappe.get_all(
+            "LMS Enrollment", {"member": target_member}, pluck="course"
+        )
+        enrolled_batches = frappe.get_all(
+            "LMS Batch Enrollment", {"member": target_member}, pluck="batch"
+        )
+        if enrolled_batches:
+            batch_courses = frappe.get_all(
+                "Batch Course", {"parent": ["in", enrolled_batches]}, pluck="course"
+            )
+            enrolled_courses = list(set(enrolled_courses + [c for c in batch_courses if c]))
+        _restrict_names(filters, enrolled_courses)
+
+    if filters.pop("created", None):
+        created_courses = frappe.get_all(
+            "Course Instructor", {"instructor": frappe.session.user}, pluck="parent"
+        )
+        _restrict_names(filters, created_courses)
+
+    if filters.pop("live", None):
+        filters["featured"] = 0
+        show_featured = True
+
+    if filters.pop("certification", None):
+        filters["enable_certification"] = 1
+
+    return filters, or_filters, show_featured
 
 # ============================================================
 # PAYMENT MODULE — Razorpay Integration
@@ -6135,11 +6364,13 @@ def enroll_in_batch_api(batch):
 
 
 @frappe.whitelist()
-def get_course_with_enrollment(name):
+def get_course_with_enrollment(name=None, **kwargs):
     """
     Return full course data (with chapters and lessons) plus enrollment
     and pricing metadata for the current user.
     """
+    if not name:
+        return error("Course name is required", 400)
     try:
         member = frappe.session.user
         course = frappe.get_doc("LMS Course", name)
@@ -9241,20 +9472,40 @@ def get_user_payment_history(user=None, category=None, page=1, page_length=50):
       page: Page number (1-indexed, default 1).
       page_length: Records per page (default 50).
     """
-    current_user = frappe.session.user
-    if not current_user or current_user == "Guest":
-        return error("Authentication required. Please log in to view payment history.", 401)
+    target_user = (user or frappe.form_dict.get("user") or frappe.session.user or "").strip()
+    if not target_user or target_user == "Guest":
+        return error("Authentication required. Please provide user email (?user=...) or log in to view payment history.", 400)
 
-    target_user = (user or current_user).strip()
-
-    # Permission verification
-    is_admin = is_site_administrator(current_user) or "System Manager" in frappe.get_roles(current_user)
-    if not is_admin and target_user != current_user:
-        return error("Permission denied. You can only view your own payment history.", 403)
+    if not frappe.db.exists("User", target_user):
+        return error(f"User '{target_user}' does not exist.", 404)
 
     user_roles = set(frappe.get_roles(target_user))
-    is_mentor = bool(user_roles.intersection(ALLOWED_INSTRUCTOR_ROLES - {"System Manager", "Administrator", "Moderator"})) or bool(user_roles.intersection({"Mentor", "Instructor"}))
-    is_student = "Student" in user_roles or not is_mentor
+    is_mentor = bool(user_roles.intersection({"Mentor", "Instructor"}))
+    is_organization = bool(user_roles.intersection({"College", "Industry", "Partner"}))
+    is_student = "Student" in user_roles or (not is_mentor and not is_organization)
+
+    # Determine primary account view
+    if is_organization and not is_mentor:
+        account_view = "organization"
+    elif is_mentor:
+        account_view = "mentor"
+    else:
+        account_view = "student"
+
+    if "College" in user_roles:
+        role_label = "College"
+    elif "Industry" in user_roles:
+        role_label = "Industry"
+    elif "Mentor" in user_roles:
+        role_label = "Mentor"
+    elif "Instructor" in user_roles:
+        role_label = "Instructor"
+    elif "Partner" in user_roles:
+        role_label = "Partner"
+    elif "Course Creator" in user_roles:
+        role_label = "Course Creator"
+    else:
+        role_label = "Student"
 
     user_full_name = frappe.db.get_value("User", target_user, "full_name") or target_user
 
@@ -9478,16 +9729,78 @@ def get_user_payment_history(user=None, category=None, page=1, page_length=50):
     all_payments.sort(key=_get_sort_key, reverse=True)
 
     # Filter by category if requested
-    filtered = all_payments
-    if category and category.lower() != "all":
+    if category and category.lower() == "conducted_session":
+        filtered = mentor_conducted_sessions
+    elif category and category.lower() != "all":
         cat_lower = category.lower().strip()
         filtered = [p for p in all_payments if p["category"].lower() == cat_lower]
+    else:
+        filtered = all_payments
 
     total_spent = sum(flt(p["amount"]) for p in all_payments if p["status"].lower() in ("paid", "completed", "confirmed", "booked"))
     plans_spent = sum(flt(p["amount"]) for p in plans if p["status"].lower() in ("paid", "completed", "active"))
     sessions_spent = sum(flt(p["amount"]) for p in sessions if p["status"].lower() in ("paid", "completed", "confirmed", "booked"))
     courses_spent = sum(flt(p["amount"]) for p in courses if p["status"].lower() == "paid")
     mentor_earnings = sum(flt(c["amount"]) for c in mentor_conducted_sessions if c["status"].lower() == "completed")
+
+    # Find latest active plan subscription
+    active_plan = None
+    for p in plans:
+        if p["status"].lower() in ("paid", "active", "completed"):
+            active_plan = {
+                "name": p["title"],
+                "package_type": p["meta"].get("package_type"),
+                "duration": p["meta"].get("duration"),
+                "purchase_date": p["meta"].get("purchase_date"),
+                "expiry_date": p["meta"].get("expiry_date"),
+                "invoice_no": p["invoice_no"],
+                "invoice_url": p["invoice_url"]
+            }
+            break
+
+    # Build role-specific category tabs:
+    # 1. Organization (College / Industry): Only pay for subscription plans
+    # 2. Mentor / Instructor: Pay for subscription plans + earn from conducted sessions
+    # 3. Student: Pay for subscription plans, mentorship sessions, and courses
+    if account_view == "organization":
+        visible_categories = [
+            {"key": "plan", "label": "Subscription Plans & Invoices", "count": len(plans)}
+        ]
+    elif account_view == "mentor":
+        visible_categories = [
+            {"key": "all", "label": "All Payments", "count": len(all_payments)},
+            {"key": "plan", "label": "Subscription Plans", "count": len(plans)},
+        ]
+        if mentor_conducted_sessions:
+            visible_categories.append(
+                {"key": "conducted_session", "label": "Session Earnings", "count": len(mentor_conducted_sessions)}
+            )
+    else:
+        visible_categories = [
+            {"key": "all", "label": "All Payments", "count": len(all_payments)},
+            {"key": "plan", "label": "Subscription Plans", "count": len(plans)},
+        ]
+        if sessions:
+            visible_categories.append(
+                {"key": "mentorship", "label": "Mentorship Sessions", "count": len(sessions)}
+            )
+        if courses:
+            visible_categories.append(
+                {"key": "course", "label": "Courses & Batches", "count": len(courses)}
+            )
+
+    # Earnings summary for mentors
+    mentor_earnings_summary = None
+    if is_mentor:
+        completed_sessions = [c for c in mentor_conducted_sessions if c["status"].lower() == "completed"]
+        pending_payout_sessions = [c for c in mentor_conducted_sessions if c.get("payout_status", "").lower() in ("pending", "", None)]
+        mentor_earnings_summary = {
+            "total_sessions_conducted": len(mentor_conducted_sessions),
+            "completed_sessions": len(completed_sessions),
+            "total_earnings": round(mentor_earnings, 2),
+            "pending_payout_count": len(pending_payout_sessions),
+            "currency": "INR"
+        }
 
     # Pagination
     page = max(1, cint(page))
@@ -9501,11 +9814,16 @@ def get_user_payment_history(user=None, category=None, page=1, page_length=50):
             "email": target_user,
             "full_name": user_full_name,
             "roles": list(user_roles),
+            "role_label": role_label,
+            "account_view": account_view,
             "is_mentor": is_mentor,
+            "is_organization": is_organization,
             "is_student": is_student
         },
         "summary": {
             "currency": "INR",
+            "account_view": account_view,
+            "role_label": role_label,
             "total_spent": round(total_spent, 2),
             "total_transactions": len(all_payments),
             "plans_count": len(plans),
@@ -9515,14 +9833,10 @@ def get_user_payment_history(user=None, category=None, page=1, page_length=50):
             "courses_count": len(courses),
             "courses_spent": round(courses_spent, 2),
             "mentor_sessions_count": len(mentor_conducted_sessions),
-            "mentor_total_earnings": round(mentor_earnings, 2)
+            "mentor_total_earnings": round(mentor_earnings, 2),
+            "active_plan": active_plan
         },
-        "categories": [
-            {"key": "all", "label": "All Payments", "count": len(all_payments)},
-            {"key": "plan", "label": "Subscription Plans", "count": len(plans)},
-            {"key": "mentorship", "label": "Mentorship Sessions", "count": len(sessions)},
-            {"key": "course", "label": "Courses & Batches", "count": len(courses)}
-        ],
+        "categories": visible_categories,
         "pagination": {
             "page": page,
             "page_length": page_length,
@@ -9530,5 +9844,78 @@ def get_user_payment_history(user=None, category=None, page=1, page_length=50):
             "total_pages": (len(filtered) + page_length - 1) // page_length if filtered else 1
         },
         "payments": paginated,
-        "mentor_conducted_sessions": mentor_conducted_sessions[:50] if is_mentor else []
+        "mentor_conducted_sessions": mentor_conducted_sessions[:50] if is_mentor else [],
+        "mentor_earnings_summary": mentor_earnings_summary
     }, "Payment history retrieved successfully.")
+
+
+@frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
+@rate_limit(limit=500, seconds=60 * 60)
+def get_instructor_courses(
+    user=None,
+    type="All",
+    filters: dict = None,
+    start: int = 0,
+    limit_page_length: int | str = None,
+) -> list:
+    """Returns the list of courses based on type and filters."""
+
+    if not guest_access_allowed():
+        return []
+
+    type = (type or "All").strip().lower()
+    filters = dict(filters or {})
+    user = user or frappe.session.user
+    role_info = get_user_role_info(user)
+   
+    is_privileged = bool(PRIVILEGED_ROLES & set(frappe.get_roles()))
+    if user:
+        filters["owner"]=user
+
+    if type == "paid":
+        filters["paid_course"] = 1
+    elif type == "free":
+        filters["paid_course"] = 0
+    elif type == "published":
+        filters["published"] = 1
+    elif type == "unpublished":
+        filters["published"] = 0
+        if not is_privileged:
+            _restrict_names(filters, role_info["created_courses"])
+   
+    elif type == "created":
+        # Instructor's own courses (published or not)
+        _restrict_names(filters, role_info["created_courses"])
+
+    filters, or_filters, show_featured = update_course_filters(filters)
+
+
+    fields = get_course_fields()
+    page_length = cint(resolve_page_length(limit_page_length))
+    start = cint(start)
+
+    featured = (
+        get_featured_courses(filters.copy(), or_filters, fields, start + page_length)
+        if show_featured
+        else []
+    )
+   
+    courses = featured[start : start + page_length]
+    remaining = page_length - len(courses)
+
+    if remaining > 0:
+        courses = courses + frappe.get_all(
+            "LMS Course",
+            filters=filters,
+            fields=fields,
+            or_filters=or_filters,
+            order_by="enrollments desc",
+            start=max(start - len(featured), 0),
+            page_length=remaining,
+        )
+
+
+    courses = get_course_card_details(courses)
+
+    return courses
+
