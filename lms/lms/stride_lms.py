@@ -15,31 +15,234 @@ ALLOWED_INSTRUCTOR_ROLES = {
     "Instructor",
     "Course Creator",
     "College",
+    "College Base",
+    "College Admin",
+    "College User",
+    "Default College",
     "Industry",
+    "Industry Base",
+    "Industry Admin",
+    "Industry User",
+    "Default Industry",
+    "Industry Recruiter",
     "Partner",
+    "Partner Base",
+    "Partner Admin",
+    "Partner User",
+    "Default Partner",
     "Administrator",
     "System Manager",
     "Moderator"
 }
 
 
-def validate_course_creator():
-    user = frappe.session.user
-
-    if not user or user == "Guest":
-        return False, "Authentication required"
-
-    roles = set(
-        frappe.get_roles(user)
+def is_instructor_eligible_role(role_name: str) -> bool:
+    """Dynamic check if a role name qualifies for LMS instructor / course creator."""
+    r_lower = (role_name or "").strip().lower()
+    prefixes = ("mentor", "college", "industry", "partner")
+    return any(r_lower.startswith(p) for p in prefixes) or r_lower in (
+        "instructor", "course creator", "moderator", "system manager", "administrator"
     )
 
-    if not roles.intersection(ALLOWED_INSTRUCTOR_ROLES):
+
+@frappe.whitelist(allow_guest=True)
+def check_lms_access(user=None):
+    """
+    Endpoint called by StrideNex & LMS to verify whether the user holds an active
+    plan subscription/package that includes LMS Studio course creation and editing.
+    Returns both flat and nested 'message' structures so all client wrappers
+    (Axios unwrapping vs raw fetch) resolve has_access correctly.
+    """
+    target_user = user or frappe.session.user
+    if not target_user or target_user == "Guest":
+        res = {
+            "has_access": False,
+            "is_instructor": False,
+            "reason": "Authentication required",
+            "user": target_user
+        }
+        res["message"] = dict(res)
+        return res
+
+    if target_user == "Administrator":
+        res = {
+            "has_access": True,
+            "is_instructor": True,
+            "user": target_user
+        }
+        res["message"] = dict(res)
+        return res
+
+    roles = set(frappe.get_roles(target_user))
+    # Administrators and Partners always have free, unrestricted access
+    is_partner = any(r in ("Partner", "Partner Base", "Partner Admin", "Partner User") or str(r).lower().startswith("partner") for r in roles)
+    if is_partner or roles.intersection({"Administrator", "System Manager"}):
+        res = {
+            "has_access": True,
+            "is_instructor": True,
+            "user": target_user
+        }
+        res["message"] = dict(res)
+        return res
+
+    # In Standalone LMS (no billing platform installed), roles govern access directly with NO plan restrictions
+    if "quantbit_billing_platform" not in frappe.get_installed_apps():
+        is_inst = bool(roles.intersection(ALLOWED_INSTRUCTOR_ROLES) or any(is_instructor_eligible_role(r) for r in roles))
+        res = {
+            "has_access": True,
+            "is_instructor": is_inst,
+            "user": target_user,
+            "message": {
+                "has_access": True,
+                "is_instructor": is_inst,
+                "user": target_user
+            }
+        }
+        return res
+
+    try:
+        user_has_lms_pkg_fn = frappe.get_attr(
+            "quantbit_billing_platform.quantbit_billing_platform.doctype.billing_account_master.billing_account_master.user_has_lms_package"
+        )
+        has_pkg = user_has_lms_pkg_fn(target_user)
+    except Exception as e:
+        frappe.logger().error(f"Error checking lms package: {e}")
+        has_pkg = False
+
+    has_access = bool(has_pkg)
+
+    # Check if target_user is an organization contact member (not owner)
+    is_contact_member = bool(frappe.db.sql("""
+        SELECT name FROM `tabContact Details`
+        WHERE email = %s AND parenttype IN ('Industry list', 'College', 'Mentor')
+    """, (target_user,)))
+    is_org_owner = bool(frappe.db.sql("""
+        SELECT name FROM `tabIndustry list` WHERE email = %s
+        UNION
+        SELECT name FROM `tabCollege` WHERE email = %s
+        UNION
+        SELECT name FROM `tabMentor` WHERE email_id = %s OR name = %s
+    """, (target_user, target_user, target_user, target_user)))
+
+    is_student = (
+        any(r in ("Student", "Student Base", "Default Student", "Str Student") for r in roles)
+        and not any(r in ("Mentor", "Industry", "Industry Base", "College", "College Base", "Partner") for r in roles)
+    )
+    if is_student and not is_org_owner and not is_contact_member:
+        res = {
+            "has_access": True,
+            "is_instructor": False,
+            "can_access_stridenex": True,
+            "can_switch_view": False,
+            "allowed_views": ["learner"],
+            "reason": None,
+            "user": target_user
+        }
+        res["message"] = dict(res)
+        return res
+
+    if is_contact_member and not is_org_owner:
+        is_inst_member = bool(roles.intersection({"Instructor", "Course Creator", "Industry Admin", "College Admin", "Mentor Admin"}))
+        reason = None
+        if not has_access:
+            reason = "Your organization's administrator does not have an active LMS subscription. Please ask your administrator to upgrade the plan to get LMS access."
+
+        can_switch_view = bool(has_access and is_inst_member)
+        allowed_views = ["instructor", "learner"] if (has_access and is_inst_member) else (["learner"] if has_access else [])
+
+        res = {
+            "has_access": has_access,
+            "is_instructor": has_access and is_inst_member,
+            "can_access_stridenex": bool(roles.intersection({"Industry Admin", "College Admin", "Mentor Admin"})),
+            "can_switch_view": can_switch_view,
+            "allowed_views": allowed_views,
+            "reason": reason,
+            "user": target_user
+        }
+        res["message"] = dict(res)
+        return res
+
+    reason = None
+    if not has_access:
+        reason = "You do not have an active LMS subscription plan. Please upgrade your billing package to get LMS access."
+
+    is_instructor = bool(has_pkg) and ("Instructor" in roles or "Course Creator" in roles or bool(roles.intersection(ALLOWED_INSTRUCTOR_ROLES)))
+    can_switch_view = bool(has_access and is_instructor)
+    allowed_views = ["instructor", "learner"] if (has_access and is_instructor) else (["learner"] if has_access else [])
+
+    res = {
+        "has_access": has_access,
+        "is_instructor": is_instructor,
+        "can_access_stridenex": True,
+        "can_switch_view": can_switch_view,
+        "allowed_views": allowed_views,
+        "reason": reason,
+        "user": target_user
+    }
+    res["message"] = dict(res)
+    return res
+
+
+def validate_course_creator(user=None):
+    target_user = user or frappe.session.user
+
+    if not target_user or target_user == "Guest":
+        return False, "Authentication required"
+
+    if target_user == "Administrator":
+        return True, target_user
+
+    roles = set(frappe.get_roles(target_user))
+    is_partner = any(r in ("Partner", "Partner Base", "Partner Admin", "Partner User") or str(r).lower().startswith("partner") for r in roles)
+    if is_partner or roles.intersection({"Administrator", "System Manager"}):
+        return True, target_user
+
+    # Check if user is an organization contact member (not owner)
+    is_contact_member = bool(frappe.db.sql("""
+        SELECT name FROM `tabContact Details`
+        WHERE email = %s AND parenttype IN ('Industry list', 'College')
+    """, (target_user,)))
+    is_org_owner = bool(frappe.db.sql("""
+        SELECT name FROM `tabIndustry list` WHERE email = %s
+        UNION
+        SELECT name FROM `tabCollege` WHERE email = %s
+    """, (target_user, target_user)))
+
+    is_student = (
+        any(r in ("Student", "Student Base", "Default Student", "Str Student") for r in roles)
+        and not any(r in ("Mentor", "Industry", "Industry Base", "College", "College Base", "Partner") for r in roles)
+    )
+    if is_student and not is_org_owner and not is_contact_member:
+        return False, "Students cannot create courses"
+
+    if is_contact_member and not is_org_owner:
+        if not roles.intersection({"Instructor", "Course Creator", "Industry Admin", "College Admin"}):
+            return False, "You do not have Instructor privileges in this organization. Contact your administrator."
+
+    # 1. First verify user has an instructor or creator role
+    if not (roles.intersection(ALLOWED_INSTRUCTOR_ROLES) or any(is_instructor_eligible_role(r) for r in roles)):
         return False, (
             "Only Mentor, College, Industry or Partner "
             "users can create courses"
         )
 
-    return True, user
+    # 2. Verify user holds an active plan subscription/package entitlement
+    # In Standalone LMS (no billing platform installed), roles govern access directly with NO plan restrictions
+    if "quantbit_billing_platform" not in frappe.get_installed_apps():
+        return True, target_user
+
+    try:
+        user_has_lms_pkg_fn = frappe.get_attr(
+            "quantbit_billing_platform.quantbit_billing_platform.doctype.billing_account_master.billing_account_master.user_has_lms_package"
+        )
+        if not user_has_lms_pkg_fn(target_user):
+            if is_contact_member and not is_org_owner:
+                return False, "Your organization does not have an active LMS subscription. Please ask your administrator to upgrade the plan to gain LMS access."
+            return False, "LMS Studio access requires an active Pro subscription plan. Please upgrade your plan."
+    except Exception as err:
+        frappe.logger().error(f"LMS plan verification error: {err}")
+
+    return True, target_user
 
 # ============================================================
 # COMMON RESPONSE
@@ -138,6 +341,16 @@ def create_course(
             ]
         }
 
+        # If instructor belongs to an organization, also link organization owner so Admin has visibility
+        parent_org = frappe.db.sql("""
+            SELECT parent, parenttype FROM `tabContact Details`
+            WHERE email = %s AND parenttype IN ('Industry list', 'College')
+        """, (instructor,), as_dict=True)
+        if parent_org:
+            owner_email = frappe.db.get_value(parent_org[0].parenttype, parent_org[0].parent, "email")
+            if owner_email and owner_email.strip().lower() != instructor.strip().lower():
+                course_data["instructors"].append({"instructor": owner_email})
+
         # Remove optional fields that were not supplied
         optional_fields = [
             "video_link",
@@ -185,6 +398,10 @@ def get_course(name=None, **kwargs):
 
         # Convert course document to dictionary
         course_data = course.as_dict()
+
+        # Fetch owner's full name
+        owner_name = frappe.db.get_value("User", course_data.get("owner"), "full_name")
+        course_data["owner_name"] = owner_name
 
         # Fetch chapters
         chapters = frappe.get_all(
@@ -1083,6 +1300,10 @@ def get_quiz(name):
 
         quiz_data = quiz.as_dict()
 
+        # Fetch owner's full name
+        owner_name = frappe.db.get_value("User", quiz_data.get("owner"), "full_name")
+        quiz_data["owner_name"] = owner_name
+
         # Get questions linked to the quiz
         quiz_questions = []
 
@@ -1358,6 +1579,10 @@ def create_batch(
     """
 
     try:
+        valid, result = validate_course_creator()
+        if not valid:
+            return error(result, 403)
+
         # ---------------------------------------------------------
         # Required fields
         # ---------------------------------------------------------
@@ -2057,6 +2282,10 @@ def update_batch(
     """
 
     try:
+        valid, result = validate_course_creator()
+        if not valid:
+            return error(result, 403)
+
         if not batch:
             frappe.throw(_("Batch name is required."))
 
@@ -3445,8 +3674,13 @@ def delete_live_class(name, reason=None):
         if not can_author_batch(doc.batch_name, user=user):
             return error("You do not have permission to delete this live class.", 403)
 
-        doc.notify_rescheduled_or_cancelled(action_type="Cancelled", reason=reason)
-        frappe.delete_doc("LMS Live Class", name, force=True, ignore_permissions=True)
+        frappe.delete_doc(
+            "LMS Live Class",
+            name,
+            force=True,
+            ignore_permissions=True,
+            flags={"cancellation_reason": reason},
+        )
         frappe.db.commit()
 
         return success({"name": name}, "Live class deleted successfully.")
@@ -5095,7 +5329,7 @@ def list_certificate_evaluations(
             filters=filters,
             fields=[
                 "name",
-                "member",
+                
                 "member_name",
                 "course",
                 "batch_name",
@@ -5384,25 +5618,104 @@ def get_user_role_info(user: str) -> dict:
             "created_courses": []
         }
 
-    # Fetch courses assigned to this instructor
-    created_courses = frappe.get_all(
+    # Find related instructor accounts in the same organization
+    org_emails = [user]
+    try:
+        org_parents = frappe.db.sql("""
+            SELECT parent, parenttype FROM `tabContact Details`
+            WHERE email = %s AND parenttype IN ('Industry list', 'College')
+        """, (user,), as_dict=True)
+        if org_parents:
+            owner_email = frappe.db.get_value(org_parents[0].parenttype, org_parents[0].parent, "email")
+            if owner_email:
+                org_emails.append(owner_email)
+        else:
+            owned_industries = frappe.get_all("Industry list", filters={"email": user}, pluck="name")
+            owned_colleges = frappe.get_all("College", filters={"email": user}, pluck="name")
+            if owned_industries:
+                org_emails.extend(frappe.db.sql("SELECT email FROM `tabContact Details` WHERE parent IN %s AND parenttype='Industry list'", (tuple(owned_industries),), pluck="email"))
+            if owned_colleges:
+                org_emails.extend(frappe.db.sql("SELECT email FROM `tabContact Details` WHERE parent IN %s AND parenttype='College'", (tuple(owned_colleges),), pluck="email"))
+    except Exception:
+        pass
+
+    org_emails = list(set(e for e in org_emails if e))
+
+    # Fetch courses assigned to this instructor or their organization
+    assigned_courses = frappe.get_all(
         "Course Instructor",
-        filters={"instructor": user},
+        filters={"instructor": ["in", org_emails]},
         pluck="parent"
     )
+    owned_courses = frappe.get_all(
+        "LMS Course",
+        filters={"owner": ["in", org_emails]},
+        pluck="name"
+    )
+    created_courses = list(set(assigned_courses + owned_courses))
 
     # Fetch user roles
     user_roles = frappe.get_roles(user)
 
-    # Check Instructor or Course Creator role
-    is_instructor = (
-        "Instructor" in user_roles
-        or "Course Creator" in user_roles
+    # Check Instructor, Course Creator, Mentor, College, Industry, or Partner roles with active plan
+    has_lms_plan = True
+    if user != "Administrator" and not set(user_roles).intersection({"Administrator", "System Manager"}):
+        try:
+            user_has_lms_pkg_fn = frappe.get_attr(
+                "quantbit_billing_platform.quantbit_billing_platform.doctype.billing_account_master.billing_account_master.user_has_lms_package"
+            )
+            has_lms_plan = user_has_lms_pkg_fn(user)
+        except Exception:
+            has_lms_plan = True
+
+    # For organization contact members (not owner):
+    is_contact_member = bool(org_parents)
+    is_org_owner = bool(frappe.db.sql("""
+        SELECT name FROM `tabIndustry list` WHERE email = %s
+        UNION
+        SELECT name FROM `tabCollege` WHERE email = %s
+    """, (user, user)))
+
+    is_student = (
+        any(r in ("Student", "Student Base", "Default Student", "Str Student") for r in user_roles)
+        and not any(r in ("Mentor", "Industry", "Industry Base", "College", "College Base", "Partner") for r in user_roles)
+    )
+    if is_student and not is_org_owner and not is_contact_member:
+        return {
+            "is_instructor": False,
+            "has_lms_access": True,
+            "can_switch_view": False,
+            "allowed_views": ["learner"],
+            "created_courses": []
+        }
+
+    if is_contact_member and not is_org_owner:
+        is_inst_role = bool(set(user_roles).intersection({"Instructor", "Course Creator", "Industry Admin", "College Admin"}))
+        is_instructor = bool(has_lms_plan and is_inst_role)
+        can_switch_view = bool(has_lms_plan and is_inst_role)
+        allowed_views = ["instructor", "learner"] if (has_lms_plan and is_inst_role) else (["learner"] if has_lms_plan else [])
+        return {
+            "is_instructor": is_instructor,
+            "has_lms_access": bool(has_lms_plan),
+            "can_switch_view": can_switch_view,
+            "allowed_views": allowed_views,
+            "created_courses": created_courses if is_instructor else []
+        }
+
+    is_instructor = has_lms_plan and (
+        bool(set(user_roles).intersection(ALLOWED_INSTRUCTOR_ROLES))
+        or any(is_instructor_eligible_role(r) for r in user_roles)
         or bool(created_courses)
     )
 
+    can_switch_view = bool(has_lms_plan and is_instructor)
+    allowed_views = ["instructor", "learner"] if (has_lms_plan and is_instructor) else (["learner"] if has_lms_plan else [])
+
     return {
         "is_instructor": is_instructor,
+        "has_lms_access": bool(has_lms_plan),
+        "can_switch_view": can_switch_view,
+        "allowed_views": allowed_views,
         "created_courses": created_courses
     }
 
@@ -5424,7 +5737,7 @@ def get_certified_courses(member: str, course_names: list) -> set:
         if not c.expiry_date or getdate(c.expiry_date) >= today  # ignore expired certificates
     }
 
-INSTRUCTOR_ROLE = "Instructor" 
+
 
 @frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=500, seconds=60 * 60)
@@ -5442,31 +5755,51 @@ def get_courses(
 
     type = (type or "All").strip().lower()
     filters = dict(filters or {})
+
     user = user or frappe.session.user
     role_info = get_user_role_info(user)
     user_roles = set(frappe.get_roles(user))
     is_privileged = bool(PRIVILEGED_ROLES & set(frappe.get_roles()))
     is_instructor_only = INSTRUCTOR_ROLE in user_roles and not is_privileged
 
+    role_info = get_user_role_info(user)
+    user_roles = set(frappe.get_roles(user))
+    is_privileged = bool(PRIVILEGED_ROLES & user_roles)
+
+    # Apply course type filters
     if type == "paid":
         filters["paid_course"] = 1
+
     elif type == "free":
         filters["paid_course"] = 0
+
     elif type == "published":
         filters["published"] = 1
-    elif type == "unpublished":
-        filters["published"] = 0
+
+  
+
         if not is_privileged:
             _restrict_names(filters, role_info["created_courses"])
+
     elif type == "enrolled":
         enrolled_courses = frappe.get_all(
-            "LMS Enrollment", filters={"member": user}, pluck="course"
+            "LMS Enrollment",
+            filters={"member": user},
+            pluck="course"
         )
+
         _restrict_names(filters, enrolled_courses)
+
     elif type == "created":
-        # Instructor's own courses (published or not)
+        # Instructor's own courses (published or unpublished)
         _restrict_names(filters, role_info["created_courses"])
 
+    # Students should not see unpublished courses in All listing
+    if "Student" in user_roles and not is_privileged:
+        if type == "all":
+            filters["published"] = 1
+
+    # Apply additional course filters
     filters, or_filters, show_featured = update_course_filters(filters)
 
     # Non-privileged viewers only see published courses,
@@ -5475,11 +5808,20 @@ def get_courses(
         filters["published"] = 1
 
     fields = get_course_fields()
-    page_length = cint(resolve_page_length(limit_page_length))
-    start = cint(start)
 
+    page_length = cint(resolve_page_length(limit_page_length))
+    page_length = min(max(page_length, 1), 100)
+
+    start = max(cint(start), 0)
+
+    # Get featured courses
     featured = (
-        get_featured_courses(filters.copy(), or_filters, fields, start + page_length)
+        get_featured_courses(
+            filters.copy(),
+            or_filters,
+            fields,
+            start + page_length
+        )
         if show_featured
         else []
     )
@@ -5491,20 +5833,33 @@ def get_courses(
     ):
         filters["published"] = 1
 
-    courses = featured[start : start + page_length]
-    remaining = page_length - len(courses)
+    # Remove duplicates from featured courses
+    featured_names = {course.name for course in featured}
 
-    if remaining > 0:
-        courses = courses + frappe.get_all(
-            "LMS Course",
-            filters=filters,
-            fields=fields,
-            or_filters=or_filters,
-            order_by="enrollments desc",
-            start=max(start - len(featured), 0),
-            page_length=remaining,
-        )
+    # Fetch remaining non-featured courses
+    normal_courses = frappe.get_all(
+        "LMS Course",
+        filters=filters,
+        fields=fields,
+        or_filters=or_filters,
+        order_by="enrollments desc",
+        start=0,
+        page_length=0
+    )
 
+    # Exclude featured courses from normal courses
+    normal_courses = [
+        course for course in normal_courses
+        if course.name not in featured_names
+    ]
+
+    # Combine featured and normal courses
+    all_courses = featured + normal_courses
+
+    # Apply pagination after combining
+    courses = all_courses[start:start + page_length]
+
+    # Add enrollment and course card details
     courses = get_enrollment_details(courses, user=user)
     courses = get_course_card_details(courses)
 
@@ -5714,6 +6069,22 @@ def _save_billing_address(address_data, member):
         "email_id": member,
         "address_line1": address_line1,
     })
+
+    # Purge any dynamic links pointing to DocTypes that do not exist on this site (e.g. Customer/Company)
+    valid_links = []
+    for link in getattr(doc, "links", []):
+        if link.link_doctype and frappe.db.exists("DocType", link.link_doctype):
+            valid_links.append(link)
+    doc.set("links", valid_links)
+
+    # Ensure a valid User link exists so Address.link_address() doesn't pull broken links from legacy Contacts
+    if not doc.links and frappe.db.exists("User", member):
+        doc.append("links", {
+            "link_doctype": "User",
+            "link_name": member,
+            "link_title": full_name or member
+        })
+
     doc.flags.ignore_mandatory = True
     doc.save(ignore_permissions=True)
     return doc.name
@@ -5866,6 +6237,223 @@ def _execute_enrollment_for_payment(payment_name: str):
             pass
 
     frappe.db.commit()
+
+
+def is_integrated_accounting_enabled() -> bool:
+    """
+    Returns True ONLY if running on the Integrated Stridnex portal site
+    where stridenex_app and Billing Settings exist.
+    
+    Returns False on Standalone LMS (lms.stridenex.ai), completely bypassing
+    all ERP sales invoices, purchase invoices, and remote accounting sync.
+    """
+    explicit_conf = frappe.conf.get("enable_lms_accounting")
+    if explicit_conf is False:
+        return False
+
+    installed_apps = frappe.get_installed_apps()
+    if "stridenex_app" not in installed_apps:
+        return False
+
+    if not frappe.db.exists("DocType", "Billing Settings"):
+        return False
+
+    try:
+        settings = frappe.get_single("Billing Settings")
+        if not getattr(settings, "sys_url", None) or not getattr(settings, "billing_user", None):
+            return False
+    except Exception:
+        return False
+
+    return True
+
+
+def _call_uat_accounting_api(method_name, params=None):
+    """
+    Communicates with UAT ERP platform for billing and accounting.
+    Dynamically resolves call_uat_api via frappe.get_attr or direct HTTP requests,
+    ensuring zero static import errors in environments where stridenex_app is not installed.
+    """
+    try:
+        call_func = frappe.get_attr("stridenex_app.api_stridenex_app.uat_client.call_uat_api")
+        if callable(call_func):
+            return call_func(method_name, params)
+    except Exception:
+        pass
+
+    import requests
+    settings = frappe.get_single("Billing Settings")
+    if not getattr(settings, "sys_url", None):
+        frappe.throw("System URL (sys_url) is missing in Billing Settings")
+
+    if not getattr(settings, "billing_user", None) or not getattr(settings, "billing_user_password", None):
+        frappe.throw("Billing User credentials missing in Billing Settings")
+
+    remote_url = settings.sys_url.rstrip("/")
+    login_url = f"{remote_url}/api/method/login"
+    api_url = f"{remote_url}/api/method/{method_name}"
+
+    session = requests.Session()
+    login_payload = {
+        "usr": settings.billing_user,
+        "pwd": settings.billing_user_password
+    }
+
+    try:
+        login_res = session.post(login_url, data=login_payload, timeout=15, verify=False)
+        if login_res.status_code != 200:
+            frappe.throw(f"Failed to authenticate with UAT: {login_res.text}")
+
+        res = session.post(api_url, json=params or {}, headers={"Content-Type": "application/json"}, timeout=30, verify=False)
+        if res.status_code != 200:
+            frappe.throw(f"UAT API Call to {method_name} failed: {res.text}")
+
+        data = res.json()
+        if "message" in data:
+            return data["message"]
+        return data
+    except requests.exceptions.RequestException as e:
+        frappe.throw(f"Communication error with UAT: {str(e)}")
+
+
+def sync_lms_payment_to_accounting(payment_name, razorpay_payment_id=None):
+    """
+    Synchronizes a verified LMS Payment to UAT ERP:
+    - Generates Tax-Inclusive Sales Invoice & Payment Entry (Razorpay Clearing) on UAT ERP
+    - Links sales_invoice and payment_entry on tabLMS Payment
+    - Records Subscription History in Stridnex
+    - Non-blocking: failures log an error and mark accounting_sync_status = 'Failed'
+    """
+    if not is_integrated_accounting_enabled():
+        frappe.logger().info(f"[Standalone LMS] Skipping accounting sync for {payment_name}.")
+        return None
+
+    try:
+        pay_doc = frappe.get_doc("LMS Payment", payment_name)
+    except Exception:
+        return None
+
+    if getattr(pay_doc, "sales_invoice", None):
+        return {
+            "sales_invoice": pay_doc.sales_invoice,
+            "payment_entry": getattr(pay_doc, "payment_entry", None),
+            "already_synced": True
+        }
+
+    total_amount = float(getattr(pay_doc, "amount_with_gst", 0) or getattr(pay_doc, "amount", 0) or 0)
+    if total_amount <= 0:
+        pay_doc.db_set("accounting_sync_status", "Not Required")
+        return None
+
+    payment_ref = razorpay_payment_id or getattr(pay_doc, "payment_id", None) or pay_doc.name
+    student_email = pay_doc.member
+    student_name = getattr(pay_doc, "billing_name", None) or frappe.db.get_value("User", student_email, "full_name") or student_email
+
+    doc_type = pay_doc.payment_for_document_type
+    doc_name = pay_doc.payment_for_document
+    offering_title = doc_name
+    if doc_type in ("LMS Course", "LMS Batch"):
+        title_val = frappe.db.get_value(doc_type, doc_name, "title")
+        if title_val:
+            offering_title = f"{doc_type.replace('LMS ', '')}: {title_val}"
+
+    try:
+        res = _call_uat_accounting_api(
+            "quantbit_payments_platform.api.uat_create_paid_sales_invoice",
+            {
+                "student_email": student_email,
+                "student_name": student_name,
+                "amount": total_amount,
+                "offering_type": offering_title[:140],
+                "payment_ref": payment_ref,
+            }
+        )
+
+        invoice_name = res.get("sales_invoice") if isinstance(res, dict) else None
+        pe_name = res.get("payment_entry") if isinstance(res, dict) else None
+
+        if invoice_name:
+            pay_doc.db_set("sales_invoice", invoice_name)
+            if pe_name:
+                pay_doc.db_set("payment_entry", pe_name)
+            pay_doc.db_set("accounting_sync_status", "Synced")
+            pay_doc.db_set("accounting_error", "")
+
+            _create_or_update_lms_subscription_history(
+                pay_doc,
+                sales_invoice_name=invoice_name,
+                payment_entry_name=pe_name,
+                package_title=offering_title
+            )
+
+            frappe.logger().info(f"[Integrated LMS] Synced payment {payment_name} -> Sales Invoice {invoice_name}")
+            return {
+                "sales_invoice": invoice_name,
+                "payment_entry": pe_name,
+                "synced": True
+            }
+
+    except Exception as e:
+        frappe.log_error(
+            f"Failed to sync LMS Payment {payment_name} to accounting: {str(e)}",
+            "LMS Accounting Sync Error"
+        )
+        try:
+            pay_doc.db_set("accounting_sync_status", "Failed")
+            pay_doc.db_set("accounting_error", str(e)[:140])
+        except Exception:
+            pass
+        return None
+
+
+def _create_or_update_lms_subscription_history(pay_doc, sales_invoice_name=None, payment_entry_name=None, package_title=None):
+    """
+    Creates or updates a Subscription History entry in Stridnex for an LMS course/batch purchase.
+    """
+    if not frappe.db.exists("DocType", "Subscription History"):
+        return
+
+    try:
+        from frappe.utils import today, get_url
+        student_email = pay_doc.member
+        customer_name = getattr(pay_doc, "billing_name", None) or frappe.db.get_value("User", student_email, "full_name") or student_email
+        title = package_title or pay_doc.payment_for_document or "Course Purchase"
+        pay_id = getattr(pay_doc, "payment_id", None) or pay_doc.name
+
+        existing_sh = frappe.db.get_value("Subscription History", {"razorpay_payment_id": pay_id}, "name")
+        if existing_sh:
+            frappe.db.set_value("Subscription History", existing_sh, {
+                "sales_invoice_no": sales_invoice_name,
+                "payment_entry_no": payment_entry_name,
+                "payment_status": "Paid"
+            }, update_modified=False)
+            return existing_sh
+
+        sh_doc = frappe.get_doc({
+            "doctype": "Subscription History",
+            "customer_email": student_email,
+            "customer_name": customer_name,
+            "package_name": title[:140],
+            "package_type": pay_doc.payment_for_document_type or "LMS Course",
+            "app_name": "Stride LMS",
+            "duration": 0,
+            "amount": float(getattr(pay_doc, "amount_with_gst", 0) or getattr(pay_doc, "amount", 0) or 0),
+            "currency": getattr(pay_doc, "currency", None) or "INR",
+            "discount": float(getattr(pay_doc, "discount_amount", 0) or 0),
+            "payment_status": "Paid",
+            "purchase_date": today(),
+            "razorpay_payment_id": pay_id,
+            "sales_invoice_no": sales_invoice_name,
+            "payment_entry_no": payment_entry_name,
+            "site": get_url(),
+            "is_active": 1,
+        })
+        sh_doc.insert(ignore_permissions=True)
+        frappe.db.commit()
+        return sh_doc.name
+    except Exception:
+        frappe.log_error(title="LMS Subscription History Creation Failed", message=frappe.get_traceback())
+
 
 
 # ── public whitelisted API ───────────────────────────────────
@@ -6211,6 +6799,9 @@ def verify_payment(payment_name, razorpay_payment_id, razorpay_order_id, razorpa
 
         # enroll student safely
         _execute_enrollment_for_payment(payment_name)
+
+        # Synchronize with UAT ERP accounting if in integrated environment
+        sync_lms_payment_to_accounting(payment_name, razorpay_payment_id)
 
         return success({
             "enrolled": True,
@@ -6743,6 +7334,10 @@ def razorpay_webhook():
         # Already processed (normal verify_payment already ran) — idempotent
         if pay_doc.payment_received:
             _execute_enrollment_for_payment(payment_name)
+            if is_integrated_accounting_enabled():
+                cur_inv = frappe.db.get_value("LMS Payment", payment_name, "sales_invoice")
+                if not cur_inv:
+                    sync_lms_payment_to_accounting(payment_name, razorpay_payment_id)
             return {"status": "ok", "message": "Already processed"}
 
         # ── mark payment received ─────────────────────────────
@@ -6754,6 +7349,9 @@ def razorpay_webhook():
 
         # ── enroll student safely ─────────────────────────────
         _execute_enrollment_for_payment(payment_name)
+
+        # Synchronize with UAT ERP accounting if in integrated environment
+        sync_lms_payment_to_accounting(payment_name, razorpay_payment_id)
 
         frappe.log_error(
             f"Webhook enrollment completed: payment={payment_name}, "
@@ -6973,6 +7571,26 @@ def get_instructor_dashboard(instructor=None):
         if is_admin and not batch_names:
             batch_names = frappe.get_all("LMS Batch", pluck="name", order_by="creation desc")
 
+        # Validate plan-based LMS access for target instructor
+        valid, _ = validate_course_creator(target_instructor)
+        if not valid:
+            return success({
+                "is_instructor": False,
+                "message": "User does not hold an active plan that includes LMS Studio access.",
+                "stats": {
+                    "total_revenue": 0,
+                    "total_students": 0,
+                    "total_courses": 0,
+                    "published_courses": 0,
+                    "draft_courses": 0,
+                    "active_courses": 0,
+                    "total_batches": 0,
+                },
+                "courses": [],
+                "batches": [],
+                "recent_sales": []
+            }, "User is not an authorized instructor.")
+
         is_instructor = has_instructor_role or len(course_names) > 0 or len(batch_names) > 0
         if not is_instructor:
             return success({
@@ -6984,6 +7602,7 @@ def get_instructor_dashboard(instructor=None):
                     "total_courses": 0,
                     "published_courses": 0,
                     "draft_courses": 0,
+                    "active_courses": 0,
                     "total_batches": 0,
                 },
                 "courses": [],
@@ -7028,6 +7647,8 @@ def get_instructor_dashboard(instructor=None):
                 "title": c_doc.title or c_doc.name,
                 "image": c_doc.image,
                 "published": bool(c_doc.published),
+                "is_active": bool(c_doc.published),
+                "status": "active" if c_doc.published else "draft",
                 "paid_course": bool(c_doc.paid_course),
                 "price": flt(c_doc.course_price or 0),
                 "currency": c_doc.currency or "INR",
@@ -7138,6 +7759,8 @@ def get_instructor_dashboard(instructor=None):
                 "total_courses": len(courses_list),
                 "published_courses": sum(1 for c in courses_list if c["published"]),
                 "draft_courses": sum(1 for c in courses_list if not c["published"]),
+                # Active = published courses open and available to learners
+                "active_courses": sum(1 for c in courses_list if c["published"]),
                 "total_batches": len(batches_list),
             },
             "courses": courses_list,
@@ -7272,11 +7895,12 @@ def _calculate_instructor_financials(instructor_email, start_date, end_date, set
     if not course_names and not batch_names:
         return None
 
-    # Course payments
+    # Course payments (only unpaid)
     cp = frappe.db.sql(
         """SELECT COALESCE(SUM(p.amount), 0) as total, COUNT(*) as cnt
            FROM `tabLMS Payment` p
            WHERE p.payment_received = 1
+             AND (p.payout_status IS NULL OR p.payout_status = 'Unpaid')
              AND p.payment_for_document_type = 'LMS Course'
              AND p.payment_for_document IN %(courses)s
              AND DATE(p.creation) BETWEEN %(s)s AND %(e)s""",
@@ -7286,11 +7910,12 @@ def _calculate_instructor_financials(instructor_email, start_date, end_date, set
     course_gross = float(cp[0].total) if cp else 0.0
     course_cnt   = int(cp[0].cnt) if cp else 0
 
-    # Batch payments
+    # Batch payments (only unpaid)
     bp = frappe.db.sql(
         """SELECT COALESCE(SUM(p.amount), 0) as total, COUNT(*) as cnt
            FROM `tabLMS Payment` p
            WHERE p.payment_received = 1
+             AND (p.payout_status IS NULL OR p.payout_status = 'Unpaid')
              AND p.payment_for_document_type = 'LMS Batch'
              AND p.payment_for_document IN %(batches)s
              AND DATE(p.creation) BETWEEN %(s)s AND %(e)s""",
@@ -7303,11 +7928,13 @@ def _calculate_instructor_financials(instructor_email, start_date, end_date, set
     gross_sales = course_gross + batch_gross
     total_txn   = course_cnt + batch_cnt
 
-    comm_rate           = _get_commission_rate(gross_sales, settings.commission_tiers, settings.default_commission_rate)
-    platform_commission = round((comm_rate / 100.0) * gross_sales, 2)
+    # Normalize pre-tax base revenue (Amount / 1.18 for 18% GST inclusive student price)
+    gross_pre_tax = round(gross_sales / 1.18, 2)
+    comm_rate           = _get_commission_rate(gross_pre_tax, settings.commission_tiers, settings.default_commission_rate)
+    platform_commission = round((comm_rate / 100.0) * gross_pre_tax, 2)
     gst_on_commission   = round(platform_commission * 0.18, 2) if settings.apply_gst_on_commission else 0.0
     refunds             = 0.0
-    net_earnings        = round(gross_sales - platform_commission - gst_on_commission - refunds, 2)
+    net_earnings        = round(gross_pre_tax - platform_commission - gst_on_commission - refunds, 2)
 
     tds_rate   = 0.0
     tds_amount = 0.0
@@ -7404,8 +8031,10 @@ def generate_instructor_payout_sheet(start_date, end_date, billing_cycle=None, i
              "total_net_payout": 0.0, "instructor_count": 0, "transaction_count": 0}
 
     for email in instructor_emails:
+        if not frappe.db.exists("User", email):
+            continue
         data = _calculate_instructor_financials(email, start_date, end_date, settings)
-        if data is None:
+        if data is None or data.get("gross_sales", 0) <= 0:
             continue
         data["released"] = 1 if released_map.get(email, False) else 0
         rows.append(data)
@@ -7498,6 +8127,27 @@ def approve_instructor_payout(sheet_name, instructor_list=None):
             created.append(existing_bill)
             continue
 
+        pi_name = None
+        if is_integrated_accounting_enabled():
+            try:
+                res = _call_uat_accounting_api(
+                    "quantbit_payments_platform.api.uat_create_purchase_invoice_for_instructor_payout",
+                    {
+                        "instructor_email": row.instructor,
+                        "gross_amount": float(row.gross_sales or 0),
+                        "commission_amount": float(row.platform_commission or 0),
+                        "refund_amount": float(row.refunds or 0),
+                        "total_penalties": 0.0,
+                        "sheet_name": sheet_name
+                    }
+                )
+                pi_name = res.get("purchase_invoice") if isinstance(res, dict) else None
+                if pi_name:
+                    row.purchase_invoice = pi_name
+                    frappe.logger().info(f"[Integrated LMS] Generated Purchase Invoice {pi_name} on UAT for instructor {row.instructor}")
+            except Exception as e:
+                frappe.log_error(f"UAT Purchase Invoice creation failed for instructor {row.instructor}: {str(e)}\n{frappe.get_traceback()}", "LMS Instructor Payout")
+
         bill = frappe.get_doc({
             "doctype": "LMS Instructor Billing",
             "instructor": row.instructor, "instructor_name": row.instructor_name,
@@ -7509,10 +8159,31 @@ def approve_instructor_payout(sheet_name, instructor_list=None):
             "gst_on_commission": row.gst_on_commission,
             "refunds": row.refunds, "net_earnings": row.net_earnings,
             "tds_rate": row.tds_rate, "tds_amount": row.tds_amount,
-            "net_payout": row.net_payout, "status": "Approved"
+            "net_payout": row.net_payout, "status": "Approved",
+            "purchase_invoice": pi_name
         })
         bill.insert(ignore_permissions=True)
         created.append(bill.name)
+
+        # Lock eligible payments for this instructor into Processing
+        c_names, b_names = _get_instructor_courses_and_batches(row.instructor)
+        if c_names or b_names:
+            frappe.db.sql(
+                """UPDATE `tabLMS Payment`
+                   SET payout_status = 'Processing', payout_reference = %(sheet)s
+                   WHERE payment_received = 1
+                     AND (payout_status IS NULL OR payout_status = 'Unpaid')
+                     AND ((payment_for_document_type = 'LMS Course' AND payment_for_document IN %(c)s)
+                       OR (payment_for_document_type = 'LMS Batch'  AND payment_for_document IN %(b)s))
+                     AND DATE(creation) BETWEEN %(s)s AND %(e)s""",
+                {
+                    "sheet": sheet_name,
+                    "c": c_names or ["__none__"],
+                    "b": b_names or ["__none__"],
+                    "s": sheet_doc.start_date,
+                    "e": sheet_doc.end_date
+                }
+            )
 
     sheet_doc.status = "Approved"
     sheet_doc.save(ignore_permissions=True)
@@ -7547,6 +8218,24 @@ def mark_payout_paid(billing_name, payment_reference, payment_mode="Bank Transfe
     doc.payment_mode      = payment_mode
     doc.paid_on           = paid_on or today()
     doc.save(ignore_permissions=True)
+
+    # Mark associated payments as Paid
+    if getattr(doc, "payout_sheet", None) and getattr(doc, "instructor", None):
+        c_names, b_names = _get_instructor_courses_and_batches(doc.instructor)
+        if c_names or b_names:
+            frappe.db.sql(
+                """UPDATE `tabLMS Payment`
+                   SET payout_status = 'Paid'
+                   WHERE payout_reference = %(sheet)s
+                     AND payout_status = 'Processing'
+                     AND ((payment_for_document_type = 'LMS Course' AND payment_for_document IN %(c)s)
+                       OR (payment_for_document_type = 'LMS Batch'  AND payment_for_document IN %(b)s))""",
+                {
+                    "sheet": doc.payout_sheet,
+                    "c": c_names or ["__none__"],
+                    "b": b_names or ["__none__"]
+                }
+            )
     frappe.db.commit()
 
     return success({
@@ -9480,8 +10169,11 @@ def get_user_payment_history(user=None, category=None, page=1, page_length=50):
         return error(f"User '{target_user}' does not exist.", 404)
 
     user_roles = set(frappe.get_roles(target_user))
-    is_mentor = bool(user_roles.intersection({"Mentor", "Instructor"}))
-    is_organization = bool(user_roles.intersection({"College", "Industry", "Partner"}))
+    is_mentor = bool(user_roles.intersection({"Mentor", "Instructor"})) or any(str(r).lower().startswith("mentor") for r in user_roles)
+    is_organization = (
+        bool(user_roles.intersection({"College", "College Base", "College Admin", "Industry", "Industry Base", "Industry Admin", "Partner"}))
+        or any(str(r).lower().startswith(("college", "industry", "partner")) for r in user_roles)
+    )
     is_student = "Student" in user_roles or (not is_mentor and not is_organization)
 
     # Determine primary account view
@@ -9492,15 +10184,15 @@ def get_user_payment_history(user=None, category=None, page=1, page_length=50):
     else:
         account_view = "student"
 
-    if "College" in user_roles:
+    if any(str(r).lower().startswith("college") for r in user_roles):
         role_label = "College"
-    elif "Industry" in user_roles:
+    elif any(str(r).lower().startswith("industry") for r in user_roles):
         role_label = "Industry"
-    elif "Mentor" in user_roles:
+    elif any(str(r).lower().startswith("mentor") for r in user_roles):
         role_label = "Mentor"
     elif "Instructor" in user_roles:
         role_label = "Instructor"
-    elif "Partner" in user_roles:
+    elif any(str(r).lower().startswith("partner") for r in user_roles):
         role_label = "Partner"
     elif "Course Creator" in user_roles:
         role_label = "Course Creator"
@@ -9866,11 +10558,23 @@ def get_instructor_courses(
     type = (type or "All").strip().lower()
     filters = dict(filters or {})
     user = user or frappe.session.user
+
+    # Gated instructor course management: if requesting created/unpublished courses without an active LMS plan, deny
+    if type in ("created", "unpublished"):
+        valid, _ = validate_course_creator(user)
+        if not valid:
+            return []
+
     role_info = get_user_role_info(user)
    
     is_privileged = bool(PRIVILEGED_ROLES & set(frappe.get_roles()))
     if user:
-        filters["owner"]=user
+        if type in ("created", "unpublished"):
+            if "owner" in filters:
+                filters.pop("owner")
+            _restrict_names(filters, role_info["created_courses"])
+        else:
+            filters["owner"] = user
 
     if type == "paid":
         filters["paid_course"] = 1
@@ -9918,4 +10622,3 @@ def get_instructor_courses(
     courses = get_course_card_details(courses)
 
     return courses
-

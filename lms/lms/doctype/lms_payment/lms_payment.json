@@ -190,6 +190,58 @@
    "fieldname": "member_consent",
    "fieldtype": "Check",
    "label": "Member Consent"
+  },
+  {
+   "fieldname": "accounting_section",
+   "fieldtype": "Section Break",
+   "label": "Accounting & Invoicing",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Data",
+   "label": "Sales Invoice",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "payment_entry",
+   "fieldtype": "Data",
+   "label": "Payment Entry",
+   "read_only": 1
+  },
+  {
+   "default": "Not Required",
+   "fieldname": "accounting_sync_status",
+   "fieldtype": "Select",
+   "label": "Accounting Sync Status",
+   "options": "Not Required\nPending\nSynced\nFailed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "accounting_error",
+   "fieldtype": "Small Text",
+   "label": "Accounting Error",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_accounting_payout",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Unpaid",
+   "fieldname": "payout_status",
+   "fieldtype": "Select",
+   "label": "Payout Status",
+   "options": "Unpaid\nProcessing\nPaid\nRefunded\nExempt",
+   "in_standard_filter": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "payout_reference",
+   "fieldtype": "Data",
+   "label": "Payout Reference",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,

@@ -1,0 +1,69 @@
+<!-- N40: Certificate Evaluation Result (Pass/Fail) -->
+<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+  <!-- Header -->
+  {% if status == "Pass" %}
+  <div style="background: linear-gradient(135deg, #15803d 0%, #16a34a 50%, #22c55e 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div style="display:inline-block; background: rgba(255,255,255,0.18); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">🏆</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Evaluation Passed!</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Your live technical demonstration has been approved</p>
+  </div>
+  {% else %}
+  <div style="background: linear-gradient(135deg, #9a3412 0%, #c2410c 50%, #ea580c 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div style="display:inline-block; background: rgba(255,255,255,0.18); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">📋</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Evaluation Feedback Available</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Evaluator notes and revision recommendations</p>
+  </div>
+  {% endif %}
+
+  <!-- Body -->
+  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ student_name or 'Abhishek Sadale' }}</strong>,</p>
+    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+      Your live certificate evaluation interview for <strong style="color: #1e293b;">{{ course_title or 'Advanced Backend Architecture' }}</strong> has been graded by <strong style="color: #1e293b;">{{ evaluator_name or 'Dr. Rajesh Sharma' }}</strong>.
+    </p>
+
+    <!-- Result Card -->
+    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
+      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #64748b; text-transform: uppercase; margin-bottom: 12px;">📊 Assessment Result</div>
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Outcome</td>
+          <td style="padding: 8px 0; font-size: 14px;">
+            {% if status == "Pass" %}
+            <span style="background: #dcfce7; color: #15803d; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px;">✓ PASSED WITH DISTINCTION</span>
+            {% else %}
+            <span style="background: #fee2e2; color: #dc2626; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px;">REVISION REQUIRED</span>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Score / Rating</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700; border-top: 1px solid #f1f5f9;">{{ score or '95 / 100 (Grade: A+)' }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Evaluator Feedback</td>
+          <td style="padding: 8px 0; color: #475569; font-size: 13px; font-style: italic; line-height: 1.6; border-top: 1px solid #f1f5f9;">
+            "{{ feedback or 'Demonstrated exemplary understanding of asynchronous task queuing, caching strategies with Redis, and relational database indexing. Code walkthrough was crisp and precise.' }}"
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- CTA -->
+    <div style="text-align: center; margin-bottom: 24px;">
+      <a href="{{ site_url or 'https://devstridenex.quantcloud.in' }}/lms/evaluations" style="display: inline-block; background: linear-gradient(135deg, #15803d 0%, #16a34a 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px; box-shadow: 0 4px 12px rgba(22,163,74,0.3);">
+        📑 View Evaluation Report
+      </a>
+    </div>
+
+    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
+      Your certification status has been automatically updated in your learner profile.
+    </p>
+  </div>
+
+  <!-- Footer -->
+  <div style="background: #0f172a; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
+    <p style="color: #ffffff; font-size: 14px; font-weight: 600; margin: 0 0 4px;">StrideNex LMS</p>
+    <p style="color: #94a3b8; font-size: 12px; margin: 0;">Learn &bull; Certify &bull; Build Your Career</p>
+  </div>
+</div>

@@ -17,6 +17,8 @@
         "column_break_htgn",
         "image",
         "card_gradient",
+        "actual_price",
+        "discount_price",
         "section_break_7",
         "published",
         "published_on",
@@ -312,6 +314,16 @@
             "fieldtype": "Check",
             "label": "Notification Sent",
             "read_only": 1
+        },
+        {
+            "fieldname": "actual_price",
+            "fieldtype": "Int",
+            "label": "Actual Price"
+        },
+        {
+            "fieldname": "discount_price",
+            "fieldtype": "Int",
+            "label": "Discount Price"
         }
     ],
     "is_published_field": "published",

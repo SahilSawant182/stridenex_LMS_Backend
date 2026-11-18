@@ -89,6 +89,15 @@ def get_user_info():
 	if user.is_fc_site and user.is_system_manager:
 		user.site_info = current_site_info()
 	user.permissions = _doctype_permissions()
+
+	is_ind_owner = bool(frappe.db.exists("Industry list", {"email": user.name})) if frappe.db.exists("DocType", "Industry list") else False
+	is_col_owner = bool(frappe.db.exists("College", {"email": user.name})) if frappe.db.exists("DocType", "College") else False
+	user.is_org_owner = is_ind_owner or is_col_owner
+	if is_ind_owner:
+		user.org_type = "Industry"
+	elif is_col_owner:
+		user.org_type = "College"
+
 	return user
 
 

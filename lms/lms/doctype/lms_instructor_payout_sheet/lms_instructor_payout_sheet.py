@@ -5,8 +5,60 @@ from frappe.model.document import Document
 class LMSInstructorPayoutSheet(Document):
     def validate(self):
         self.title = f"Instructor Payout: {self.start_date} to {self.end_date} ({self.billing_cycle})"
+        if self.docstatus == 0 and self.start_date and self.end_date and not self.get("instructor_rows"):
+            self._populate_instructor_rows()
+
+    def _populate_instructor_rows(self):
+        from lms.lms.stride_lms import _get_billing_settings, _calculate_instructor_financials
+
+        settings = _get_billing_settings()
+        role_users = frappe.db.sql(
+            """SELECT DISTINCT u.name FROM `tabUser` u
+               JOIN `tabHas Role` hr ON hr.parent = u.name
+               WHERE hr.role IN ('Instructor', 'Course Creator', 'Moderator')
+                 AND u.enabled = 1 AND u.name NOT IN ('Administrator','Guest')""",
+            as_dict=True,
+        )
+        instructor_emails = [u.name for u in role_users]
+        content_owners = frappe.db.sql(
+            """SELECT DISTINCT owner FROM `tabLMS Course` WHERE owner NOT IN ('Administrator','Guest')
+               UNION
+               SELECT DISTINCT owner FROM `tabLMS Batch` WHERE owner NOT IN ('Administrator','Guest')""",
+            as_dict=True,
+        )
+        for r in content_owners:
+            if r.owner and r.owner not in instructor_emails:
+                instructor_emails.append(r.owner)
+
+        for email in instructor_emails:
+            if not frappe.db.exists("User", email):
+                continue
+            data = _calculate_instructor_financials(email, self.start_date, self.end_date, settings)
+            if data is None or data.get("gross_sales", 0) <= 0:
+                continue
+            self.append("instructor_rows", {
+                "released": 0,
+                "instructor": data["instructor"],
+                "instructor_name": data["instructor_name"],
+                "total_sales": data["total_sales"],
+                "gross_sales": data["gross_sales"],
+                "platform_commission_rate": data["platform_commission_rate"],
+                "platform_commission": data["platform_commission"],
+                "gst_on_commission": data["gst_on_commission"],
+                "refunds": data["refunds"],
+                "net_earnings": data["net_earnings"],
+                "tds_rate": data["tds_rate"],
+                "tds_amount": data["tds_amount"],
+                "net_payout": data["net_payout"],
+                "status": "Draft",
+            })
 
     def on_submit(self):
+        from lms.lms.stride_lms import approve_instructor_payout
+        try:
+            approve_instructor_payout(self.name)
+        except Exception as e:
+            frappe.log_error(f'approve_instructor_payout failed on submit of {self.name}: {str(e)}', 'LMS Payout Submit')
         self.notify_instructors_of_payout()
 
     def notify_instructors_of_payout(self):

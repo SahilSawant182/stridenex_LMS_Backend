@@ -82,7 +82,7 @@
    "fieldname": "billing_cycle",
    "fieldtype": "Select",
    "label": "Billing Cycle",
-   "options": "Monthly\nWeekly\nFortnightly\nQuarterly"
+   "options": "Monthly\nWeekly\nFortnightly\nQuarterly\nManual"
   },
   {
    "fieldname": "period_section",
@@ -194,6 +194,13 @@
    "fieldtype": "Select",
    "label": "Payment Mode",
    "options": "\nBank Transfer\nNEFT\nIMPS\nRTGS\nRazorpayX\nUPI\nManual\nWire Transfer"
+  },
+  {
+   "fieldname": "purchase_invoice",
+   "fieldtype": "Data",
+   "label": "Purchase Invoice",
+   "read_only": 1,
+   "in_list_view": 1
   }
  ],
  "grid_page_length": 50,

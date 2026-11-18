@@ -20,6 +20,7 @@ from lms.lms.permissions import (
 	can_author_batch,
 	courses_authored_by,
 	is_site_administrator,
+	user_can_author_lms,
 )
 from lms.lms.utils import (
 	format_timezone,
@@ -747,6 +748,8 @@ def has_permission(doc, ptype="read", user=None):
 		return True
 
 	if ptype not in ("read", "select", "print"):
+		if not user_can_author_lms(user):
+			return False
 		# A new batch has no tags yet; creation stays governed by the DocPerm grant.
 		return doc.is_new() or can_author_batch(doc.name, user=user)
 

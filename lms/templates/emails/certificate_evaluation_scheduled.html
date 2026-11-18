@@ -1,0 +1,53 @@
+<!-- N36: 1-on-1 Evaluation Meeting Scheduled & Google Meet Active -->
+<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+  <!-- Header -->
+  <div style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div style="display:inline-block; background: rgba(255,255,255,0.18); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">📹</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Live Evaluation Room Confirmed</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Calendar invitation & video conferencing link generated</p>
+  </div>
+
+  <!-- Body -->
+  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ student_name or 'Abhishek Sadale' }}</strong>,</p>
+    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+      Your video evaluation session for <strong style="color: #1e293b;">{{ course_title or 'Advanced Backend Architecture' }}</strong> with Evaluator <strong style="color: #1e293b;">{{ evaluator_name or 'Dr. Rajesh Sharma' }}</strong> has been confirmed. The Google Meet video room is ready.
+    </p>
+
+    <!-- Meeting Card -->
+    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #c7d2fe; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 2px 6px rgba(67,56,202,0.08);">
+      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #4338ca; text-transform: uppercase; margin-bottom: 12px;">🗓️ Meeting Information</div>
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Session Time</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700;">{{ session_time or 'Friday, 31 Oct 2026 at 04:00 PM IST (45 Mins)' }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Video Link</td>
+          <td style="padding: 8px 0; color: #2563eb; font-size: 14px; font-family: monospace; border-top: 1px solid #f1f5f9;">{{ meet_link or 'https://meet.google.com/stx-eval-demo' }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Requirements</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; border-top: 1px solid #f1f5f9;">Working code environment ready for live demonstration</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- CTA -->
+    <div style="text-align: center; margin-bottom: 24px;">
+      <a href="{{ meet_link or 'https://meet.google.com/stx-eval-demo' }}" style="display: inline-block; background: linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px; box-shadow: 0 4px 12px rgba(67,56,202,0.3);">
+        📹 Join Video Evaluation Room
+      </a>
+    </div>
+
+    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
+      A .ics calendar file has also been synced to your primary email address.
+    </p>
+  </div>
+
+  <!-- Footer -->
+  <div style="background: #0f172a; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
+    <p style="color: #ffffff; font-size: 14px; font-weight: 600; margin: 0 0 4px;">StrideNex LMS</p>
+    <p style="color: #94a3b8; font-size: 12px; margin: 0;">Learn &bull; Certify &bull; Build Your Career</p>
+  </div>
+</div>

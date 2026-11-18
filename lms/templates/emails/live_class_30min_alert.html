@@ -1,0 +1,49 @@
+<!-- N49: Live Class Starting in 30 Minutes Direct Join Link -->
+<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+  <!-- Header -->
+  <div style="background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 50%, #dc2626 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div style="display:inline-block; background: rgba(255,255,255,0.18); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">🚨</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Live Class Starts in 30 Minutes!</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">The webinar classroom is now open for early entry</p>
+  </div>
+
+  <!-- Body -->
+  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hello <strong>{{ student_name or 'Abhishek Sadale' }}</strong>,</p>
+    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+      Your live class <strong style="color: #1e293b;">{{ class_title or 'System Design - Distributed Caching with Redis' }}</strong> begins in exactly 30 minutes ({{ start_time or '07:00 PM IST' }}). Click below for one-click entry into the classroom.
+    </p>
+
+    <!-- Urgency Card -->
+    <div style="background: #ffffff; border-radius: 12px; border: 2px solid #f87171; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(220,38,38,0.1);">
+      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #dc2626; text-transform: uppercase; margin-bottom: 12px;">⚡ Live Room Status: Active</div>
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Topic</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700;">{{ class_title or 'System Design - Distributed Caching with Redis' }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #fee2e2;">Classroom Doors</td>
+          <td style="padding: 8px 0; color: #16a34a; font-size: 14px; font-weight: 700; border-top: 1px solid #fee2e2;">OPEN NOW</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- CTA -->
+    <div style="text-align: center; margin-bottom: 24px;">
+      <a href="{{ join_url or (site_url ~ '/lms/live/redis-cache') }}" style="display: inline-block; background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%); color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 700; padding: 16px 40px; border-radius: 10px; letter-spacing: 0.3px; box-shadow: 0 4px 14px rgba(220,38,38,0.4);">
+        🔴 Enter Live Classroom Now
+      </a>
+    </div>
+
+    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
+      No password required. Your authenticated session will automatically pass through.
+    </p>
+  </div>
+
+  <!-- Footer -->
+  <div style="background: #0f172a; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
+    <p style="color: #ffffff; font-size: 14px; font-weight: 600; margin: 0 0 4px;">StrideNex LMS</p>
+    <p style="color: #94a3b8; font-size: 12px; margin: 0;">Learn &bull; Certify &bull; Build Your Career</p>
+  </div>
+</div>

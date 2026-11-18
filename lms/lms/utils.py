@@ -70,9 +70,21 @@ def get_frontend_url(path=""):
 	base = frappe.conf.get("frontend_url")
 	if not base:
 		try:
-			base = frappe.db.get_single_value("LMS Settings", "frontend_url")
+			meta = frappe.get_meta("LMS Settings")
+			if meta and meta.has_field("frontend_url"):
+				base = frappe.db.get_single_value("LMS Settings", "frontend_url")
 		except Exception:
 			base = None
+	if not base:
+		try:
+			request_host = getattr(frappe.local, "request", None)
+			if request_host and hasattr(request_host, "host"):
+				if "lms.stridenex.ai" in request_host.host:
+					base = "https://lms.stridenex.ai"
+				elif "stridenex" in request_host.host:
+					base = "https://testwebstridenex.quantcloud.in"
+		except Exception:
+			pass
 	if not base:
 		base = "https://testwebstridenex.quantcloud.in"
 	base = base.rstrip("/")
@@ -227,8 +239,8 @@ def send_student_welcome_email(user_doc, role=None):
 		"student_email": user_doc.email,
 		"join_date": join_date,
 		"site_url": frontend_url,
-		"explore_courses_link": f"{frontend_url}/courses",
-		"instructor_portal_link": f"{frontend_url}/instructor",
+		"explore_courses_link": f"{frontend_url}/lms/courses",
+		"instructor_portal_link": f"{frontend_url}/lms/dashboard",
 		"app_name": app_name,
 		"set_password_link": set_password_link,
 		"role": role_display,
@@ -261,7 +273,7 @@ def send_student_welcome_email(user_doc, role=None):
 				"document_name": user_doc.name,
 				"from_user": "Administrator",
 				"type": "Alert",
-				"link": "/courses" if not is_instructor else "/instructor",
+				"link": "/lms/courses" if not is_instructor else "/lms/dashboard",
 			}
 		)
 		make_notification_logs(welcome_notif, [user_doc.email])
@@ -1629,7 +1641,7 @@ def get_course_content_stats(course: str) -> dict:
 
 
 def get_course_fields():
-	return [
+	fields = [
 		"name",
 		"title",
 		"tags",
@@ -1654,8 +1666,16 @@ def get_course_fields():
 		"lessons",
 		"enrollments",
 		"rating",
-		"owner"
+		"owner",
 	]
+	try:
+		meta = frappe.get_meta("LMS Course")
+		for extra in ["actual_price", "discount_price"]:
+			if meta.has_field(extra):
+				fields.append(extra)
+	except Exception:
+		pass
+	return fields
 
 
 @frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
@@ -3769,25 +3789,67 @@ def validate_batch_access(batch: str):
 
 
 def can_modify_course(course: str) -> bool:
+	user = frappe.session.user
+	if not user or user == "Guest":
+		return False
+	if user == "Administrator":
+		return True
+
+	roles = set(frappe.get_roles(user))
+	if roles.intersection({"Administrator", "System Manager"}):
+		return True
+
+	is_partner = any(str(r).lower().startswith("partner") for r in roles)
+	if not is_partner:
+		try:
+			user_has_lms_pkg_fn = frappe.get_attr(
+				"quantbit_billing_platform.quantbit_billing_platform.doctype.billing_account_master.billing_account_master.user_has_lms_package"
+			)
+			if not user_has_lms_pkg_fn(user):
+				return False
+		except Exception:
+			return False
+
 	is_instructor = frappe.db.exists(
 		"Course Instructor",
-		{"instructor": frappe.session.user, "parent": course, "parenttype": "LMS Course"},
+		{"instructor": user, "parent": course, "parenttype": "LMS Course"},
 	)
-	if not (has_moderator_role() or is_instructor):
+	if not (has_moderator_role() or is_instructor or frappe.db.get_value("LMS Course", course, "owner") == user):
 		return False
 	return True
 
 
 def can_modify_batch(batch: str) -> bool:
+	user = frappe.session.user
+	if not user or user == "Guest":
+		return False
+	if user == "Administrator":
+		return True
+
+	roles = set(frappe.get_roles(user))
+	if roles.intersection({"Administrator", "System Manager"}):
+		return True
+
+	is_partner = any(str(r).lower().startswith("partner") for r in roles)
+	if not is_partner:
+		try:
+			user_has_lms_pkg_fn = frappe.get_attr(
+				"quantbit_billing_platform.quantbit_billing_platform.doctype.billing_account_master.billing_account_master.user_has_lms_package"
+			)
+			if not user_has_lms_pkg_fn(user):
+				return False
+		except Exception:
+			return False
+
 	is_instructor = frappe.db.exists(
 		"Course Instructor",
 		{
-			"instructor": frappe.session.user,
+			"instructor": user,
 			"parent": batch,
 			"parenttype": "LMS Batch",
 		},
 	)
-	if not (has_moderator_role() or is_instructor):
+	if not (has_moderator_role() or is_instructor or frappe.db.get_value("LMS Batch", batch, "owner") == user):
 		return False
 	return True
 

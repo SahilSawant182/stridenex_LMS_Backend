@@ -43,6 +43,38 @@ COURSE_RECORD_MEMBER_FIELDS = {
 }
 
 
+def user_can_author_lms(user=None) -> bool:
+	"""
+	Returns True if user has authorization to author LMS content (courses, batches, quizzes, lessons).
+	- Administrator and System Manager: True
+	- Partner: True (Partner has no plans, 100% free with full LMS authoring)
+	- College, Industry, Mentor: True ONLY IF user has an active Pro package with includes_lms=1.
+	- Other users (Student, Guest, Base without LMS): False.
+	"""
+	target_user = user or frappe.session.user
+	if not target_user or target_user == "Guest":
+		return False
+	if target_user == "Administrator":
+		return True
+
+	roles = set(frappe.get_roles(target_user))
+	if roles.intersection({"Administrator", "System Manager"}):
+		return True
+
+	# Partner has NO plan restrictions
+	if any((r or "").strip().lower().startswith("partner") for r in roles):
+		return True
+
+	# Verify active subscription package includes LMS
+	try:
+		user_has_lms_pkg_fn = frappe.get_attr(
+			"quantbit_billing_platform.quantbit_billing_platform.doctype.billing_account_master.billing_account_master.user_has_lms_package"
+		)
+		return bool(user_has_lms_pkg_fn(target_user))
+	except Exception:
+		return False
+
+
 def can_author_course(course: str, *, user: str | None = None) -> bool:
 	"""``can_modify_course`` for an explicit user: a site administrator, a Moderator, or a
 	Course Instructor row."""
@@ -80,11 +112,16 @@ def course_has_permission(doc, ptype="read", user=None) -> bool:
 	"""Single-document counterpart of :func:`course_query_conditions`."""
 	user = user or frappe.session.user
 
+	# 1. Authoring actions (create, write, delete) strictly require LMS Studio plan entitlement
+	if ptype not in COURSE_READ_PTYPES:
+		if not user_can_author_lms(user):
+			frappe.logger("lms.security").warning(
+				"Course authoring denied (plan required): user=%s course=%s ptype=%s", user, doc.name, ptype
+			)
+			return False
+
 	if doc.is_new():
-		# frappe checks "create" at model/document.py:731, before set_new_name() at
-		# :735 -- there is no name and no Course Instructor row yet (that is written
-		# later, in validate()). Creation stays governed by the DocPerm grant.
-		return True
+		return user_can_author_lms(user)
 
 	if ptype in COURSE_READ_PTYPES:
 		return can_access_course(doc.name, user=user)
@@ -828,13 +865,20 @@ def assessment_has_permission(doc, ptype="read", user=None):
 	"""
 	if doc.doctype not in ASSESSMENT_DOCTYPES:
 		return True
+
+	user = user or frappe.session.user
+
+	if ptype not in ASSESSMENT_READ_PTYPES:
+		if not user_can_author_lms(user):
+			return False
+		if doc.is_new():
+			return True
+		return can_author_assessment(doc.doctype, doc.name, user=user)
+
 	if doc.is_new():
 		return True
 
-	user = user or frappe.session.user
-	if ptype in ASSESSMENT_READ_PTYPES:
-		return can_access_assessment(doc.doctype, doc.name, user=user)
-	return can_author_assessment(doc.doctype, doc.name, user=user)
+	return can_access_assessment(doc.doctype, doc.name, user=user)
 
 
 def _assessment_answer(doctype: str, name: str, user: str | None, *, include_members: bool) -> bool:

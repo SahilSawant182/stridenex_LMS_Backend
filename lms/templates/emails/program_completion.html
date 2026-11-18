@@ -1,0 +1,57 @@
+<!-- N71: Master Academic Program Completion (100% Master Track) -->
+<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+  <!-- Header -->
+  <div style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div style="display:inline-block; background: rgba(255,255,255,0.18); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">🏆</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Program Graduation Complete!</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">You have conquered all courses in this master academic track</p>
+  </div>
+
+  <!-- Body -->
+  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Dear <strong>{{ student_name or 'Abhishek Sadale' }}</strong>,</p>
+    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+      Congratulations on graduating from the comprehensive <strong style="color: #1e293b;">{{ program_title or 'Full Stack Cloud Architecture Master Program' }}</strong>! You have demonstrated relentless grit and deep technical competence.
+    </p>
+
+    <!-- Master Program Details Card -->
+    <div style="background: #ffffff; border-radius: 12px; border: 2px solid #c7d2fe; padding: 24px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(67,56,202,0.1);">
+      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #4338ca; text-transform: uppercase; margin-bottom: 12px;">🌟 Master Credential Summary</div>
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 45%;">Academic Track</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700;">{{ program_title or 'Full Stack Cloud Architecture Master Program' }}</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Curriculum Scope</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">5 Core Courses &bull; 12 Capstones Passed</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Accredited Learning</td>
+          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">120+ Verified Hours</td>
+        </tr>
+        <tr>
+          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Master Credential ID</td>
+          <td style="padding: 8px 0; color: #4338ca; font-size: 13px; font-family: monospace; font-weight: 700; border-top: 1px solid #f1f5f9;">{{ credential_id or 'STX-PROG-2026-0042' }}</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- CTA -->
+    <div style="text-align: center; margin-bottom: 24px;">
+      <a href="{{ transcript_link or (site_url ~ '/lms/programs/full-stack-cloud') }}" style="display: inline-block; background: linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px; box-shadow: 0 4px 12px rgba(67,56,202,0.3);">
+        📜 View Official Master Transcript
+      </a>
+    </div>
+
+    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
+      Your Master Program Credential is permanently shareable with top-tier hiring partners.
+    </p>
+  </div>
+
+  <!-- Footer -->
+  <div style="background: #0f172a; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
+    <p style="color: #ffffff; font-size: 14px; font-weight: 600; margin: 0 0 4px;">StrideNex LMS</p>
+    <p style="color: #94a3b8; font-size: 12px; margin: 0;">Learn &bull; Certify &bull; Build Your Career</p>
+  </div>
+</div>

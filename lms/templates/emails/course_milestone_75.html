@@ -1,0 +1,48 @@
+<!-- N58: 75% Course Progress Milestone Encouragement -->
+<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+  <!-- Header -->
+  <div style="background: linear-gradient(135deg, #c2410c 0%, #ea580c 50%, #f97316 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
+    <div style="display:inline-block; background: rgba(255,255,255,0.18); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">🔥</div>
+    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">75% Course Completed! You're on Fire</h1>
+    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Only a few lessons left until your verified certificate</p>
+  </div>
+
+  <!-- Body -->
+  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Great job <strong>{{ student_name or 'Abhishek' }}</strong>!</p>
+    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+      You have officially crossed <strong style="color: #ea580c;">75% completion</strong> in <strong style="color: #1e293b;">{{ course_title or 'Backend Cloud Engineering' }}</strong>. Your dedication and study momentum are inspiring!
+    </p>
+
+    <!-- Progress Bar Card -->
+    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #fed7aa; padding: 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(234,88,12,0.06);">
+      <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+        <span style="font-size: 14px; font-weight: 700; color: #1e293b;">Course Completion</span>
+        <span style="font-size: 14px; font-weight: 700; color: #ea580c;">75%</span>
+      </div>
+      <div style="background: #fed7aa; border-radius: 10px; height: 12px; overflow: hidden; margin-bottom: 16px;">
+        <div style="background: linear-gradient(90deg, #ea580c, #f97316); width: 75%; height: 100%; border-radius: 10px;"></div>
+      </div>
+      <p style="color: #64748b; font-size: 13px; line-height: 1.6; margin: 0;">
+        🎯 <strong>What's left:</strong> Complete the final microservices capstone project and pass your final evaluation quiz to graduate this week!
+      </p>
+    </div>
+
+    <!-- CTA -->
+    <div style="text-align: center; margin-bottom: 24px;">
+      <a href="{{ course_link or (site_url ~ '/lms/course/backend-cloud') }}" style="display: inline-block; background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px; box-shadow: 0 4px 12px rgba(234,88,12,0.3);">
+        ▶ Resume Next Lesson
+      </a>
+    </div>
+
+    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
+      Keep your streak alive — finishing courses in high velocity boosts your ranking on StrideNex Talent search.
+    </p>
+  </div>
+
+  <!-- Footer -->
+  <div style="background: #0f172a; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
+    <p style="color: #ffffff; font-size: 14px; font-weight: 600; margin: 0 0 4px;">StrideNex LMS</p>
+    <p style="color: #94a3b8; font-size: 12px; margin: 0;">Learn &bull; Certify &bull; Build Your Career</p>
+  </div>
+</div>

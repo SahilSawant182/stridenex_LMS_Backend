@@ -40,13 +40,11 @@ class LMSEnrollment(Document):
 			self.owner = self.member
 
 	def after_insert(self):
-		"""N1: Send enrollment confirmation email to the student.
-		N2: Notify instructors of the new student enrollment."""
+		"""Send student enrollment confirmations and update course enrollment totals."""
 		if self.member_type == "Student":
 			_update_course_enrollments(self.course, increment=True)
 		self.send_enrollment_confirmation_to_student()
 		self.notify_student_of_enrollment()
-		self.notify_instructors_of_new_enrollment()
 
 	def on_update(self):
 		update_program_progress(self.member)
@@ -146,7 +144,7 @@ class LMSEnrollment(Document):
 		from lms.lms.utils import get_frontend_url
 		app_name = "Stridenex-LMS"
 		site_url = get_frontend_url()
-		course_link = f"/course/{self.course}"
+		course_link = f"/lms/course/{self.course}"
 
 		subject = _("You are enrolled in {0}!").format(course_title)
 		args = {
@@ -166,7 +164,7 @@ class LMSEnrollment(Document):
 				args=args,
 				header=[subject, "green"],
 				retry=3,
-				now=True,
+				now=False,
 			)
 		except Exception:
 			frappe.log_error(
@@ -183,10 +181,10 @@ class LMSEnrollment(Document):
 
 		course_title = frappe.db.get_value("LMS Course", self.course, "title") or self.course
 		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
-		from lms.lms.utils import get_frontend_url
+		from lms.lms.utils import get_frontend_url, get_lms_route
 		app_name = "Stridenex-LMS"
 		site_url = get_frontend_url()
-		course_link = f"/course/{self.course}"
+		course_link = get_lms_route(f"course/{self.course}")
 
 		payment_data = None
 		if self.payment:
@@ -240,145 +238,11 @@ class LMSEnrollment(Document):
 				args=args,
 				header=[subject, "green"],
 				retry=3,
-				now=True,
+				now=False,
 			)
 		except Exception:
 			frappe.log_error(
 				frappe.get_traceback(), "LMS: Paid course enrollment confirmation email failed"
-			)
-
-		LMSEnrollment.send_paid_enrollment_confirmation_to_instructor(self)
-
-	def send_paid_enrollment_confirmation_to_instructor(self):
-		"""Item 5: Notify course instructors when payment is received and paid enrollment occurs."""
-		instructors = frappe.get_all(
-			"Course Instructor",
-			{"parent": self.course, "parenttype": "LMS Course"},
-			pluck="instructor",
-		)
-		if not instructors:
-			return
-
-		outgoing = frappe.get_cached_value(
-			"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
-		)
-		if not (outgoing or frappe.conf.get("mail_login")):
-			return
-
-		course_title = frappe.db.get_value("LMS Course", self.course, "title") or self.course
-		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
-		from lms.lms.utils import get_frontend_url
-		app_name = "Stridenex-LMS"
-		site_url = get_frontend_url()
-		course_link = f"/course/{self.course}"
-
-		payment_data = None
-		if self.payment:
-			payment_data = frappe.db.get_value(
-				"LMS Payment",
-				self.payment,
-				["name", "amount", "currency", "creation"],
-				as_dict=True,
-			)
-		if not payment_data:
-			payment_data = frappe.db.get_value(
-				"LMS Payment",
-				{
-					"member": self.member,
-					"payment_for_document": self.course,
-					"payment_for_document_type": "LMS Course",
-					"payment_received": 1,
-				},
-				["name", "amount", "currency", "creation"],
-				as_dict=True,
-			)
-
-		amount = payment_data.amount if payment_data and payment_data.amount else 0.0
-		currency = payment_data.currency if payment_data and payment_data.currency else "INR"
-		enrollment_date = frappe.utils.format_date(nowdate(), "medium")
-
-		platform_rate = frappe.db.get_single_value("LMS Instructor Billing Settings", "default_commission_rate") or 20
-		try:
-			platform_rate = float(platform_rate)
-			gross = float(amount)
-			commission_val = (platform_rate / 100.0) * gross
-			estimated_earnings = f"{(gross - commission_val):,.2f}"
-		except Exception:
-			estimated_earnings = None
-
-		for instructor_email in instructors:
-			inst_name = frappe.db.get_value("User", instructor_email, "full_name") or instructor_email
-			subject = _("🎓 New Paid Enrollment in {0}: {1}").format(course_title, student_name)
-			args = {
-				"instructor_name": inst_name,
-				"student_name": student_name,
-				"student_email": self.member,
-				"course_title": course_title,
-				"course": self.course,
-				"amount": f"{amount:,.2f}" if isinstance(amount, (int, float)) else str(amount),
-				"currency": currency,
-				"commission_rate": platform_rate,
-				"estimated_earnings": estimated_earnings,
-				"enrollment_date": enrollment_date,
-				"course_link": course_link,
-				"site_url": site_url,
-				"app_name": app_name,
-			}
-			try:
-				frappe.sendmail(
-					recipients=instructor_email,
-					subject=subject,
-					template="instructor_paid_enrollment",
-					args=args,
-					header=[subject, "green"],
-					retry=3,
-					now=True,
-				)
-			except Exception:
-				frappe.log_error(frappe.get_traceback(), "LMS: Instructor paid enrollment email failed")
-
-	def notify_instructors_of_new_enrollment(self):
-		"""N2 – System notification to every instructor of the course when a student enrolls."""
-		instructors = frappe.get_all(
-			"Course Instructor",
-			{"parent": self.course, "parenttype": "LMS Course"},
-			pluck="instructor",
-		)
-		if not instructors:
-			return
-
-		Student = frappe.qb.DocType("User")
-		student_name = (
-			frappe.qb.from_(Student)
-			.select(Student.full_name)
-			.where(Student.name == self.member)
-		).run(pluck=True)
-		student_name = student_name[0] if student_name else self.member
-
-		course_title = frappe.db.get_value("LMS Course", self.course, "title")
-		from lms.lms.utils import get_lms_route
-		link = get_lms_route(f"courses/{self.course}")
-
-		notification = frappe._dict(
-			{
-				"subject": _("{0} enrolled in your course {1}").format(
-					frappe.bold(student_name), frappe.bold(course_title)
-				),
-				"email_content": _(
-					"{0} has just enrolled in your course '{1}'. Check the course dashboard for details."
-				).format(student_name, course_title),
-				"document_type": "LMS Enrollment",
-				"document_name": self.name,
-				"from_user": self.member,
-				"type": "Alert",
-				"link": link,
-			}
-		)
-		try:
-			make_notification_logs(notification, instructors)
-		except Exception:
-			frappe.log_error(
-				frappe.get_traceback(), "LMS: Instructor enrollment notification failed"
 			)
 
 	def notify_student_of_enrollment(self):
@@ -730,7 +594,7 @@ def send_inactivity_reminders(target_days=None, member=None, course=None):
 				args=args,
 				header=[subject, header_color],
 				retry=3,
-				now=True,
+				now=False,
 			)
 			sent_emails.append({
 				"member": enr.member,
@@ -742,4 +606,3 @@ def send_inactivity_reminders(target_days=None, member=None, course=None):
 			frappe.log_error(frappe.get_traceback(), f"LMS: Inactivity reminder email failed for {enr.member}")
 
 	return sent_emails
-
