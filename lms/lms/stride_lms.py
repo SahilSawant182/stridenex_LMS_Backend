@@ -7886,6 +7886,24 @@ def _get_instructor_courses_and_batches(instructor_email):
     return course_names, batch_names
 
 
+def _get_eligible_instructor_emails():
+    """Return distinct active user emails who are course creators, instructors, or batch owners."""
+    rows = frappe.db.sql(
+        """SELECT DISTINCT t.instructor_email
+           FROM (
+               SELECT DISTINCT instructor AS instructor_email FROM `tabCourse Instructor` WHERE instructor IS NOT NULL AND instructor NOT IN ('Administrator', 'Guest')
+               UNION
+               SELECT DISTINCT owner AS instructor_email FROM `tabLMS Course` WHERE owner IS NOT NULL AND owner NOT IN ('Administrator', 'Guest')
+               UNION
+               SELECT DISTINCT owner AS instructor_email FROM `tabLMS Batch` WHERE owner NOT IN ('Administrator', 'Guest')
+           ) t
+           JOIN `tabUser` u ON u.name = t.instructor_email
+           WHERE u.enabled = 1""",
+        as_dict=True
+    )
+    return [r.instructor_email for r in rows if r.instructor_email]
+
+
 def _calculate_instructor_financials(instructor_email, start_date, end_date, settings):
     """
     Core calculation: returns full financial breakdown dict for one instructor.
@@ -7990,23 +8008,7 @@ def generate_instructor_payout_sheet(start_date, end_date, billing_cycle=None, i
     if instructor:
         instructor_emails = [instructor]
     else:
-        role_users = frappe.db.sql(
-            """SELECT DISTINCT u.name FROM `tabUser` u
-               JOIN `tabHas Role` hr ON hr.parent = u.name
-               WHERE hr.role IN ('Instructor', 'Course Creator', 'Moderator')
-                 AND u.enabled = 1 AND u.name NOT IN ('Administrator','Guest')""",
-            as_dict=True
-        )
-        instructor_emails = [u.name for u in role_users]
-        content_owners = frappe.db.sql(
-            """SELECT DISTINCT owner FROM `tabLMS Course` WHERE owner NOT IN ('Administrator','Guest')
-               UNION
-               SELECT DISTINCT owner FROM `tabLMS Batch` WHERE owner NOT IN ('Administrator','Guest')""",
-            as_dict=True
-        )
-        for r in content_owners:
-            if r.owner and r.owner not in instructor_emails:
-                instructor_emails.append(r.owner)
+        instructor_emails = _get_eligible_instructor_emails()
 
     # Existing draft sheet for this period?
     existing = frappe.db.get_value(

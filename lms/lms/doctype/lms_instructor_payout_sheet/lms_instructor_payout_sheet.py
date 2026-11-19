@@ -5,34 +5,33 @@ from frappe.model.document import Document
 class LMSInstructorPayoutSheet(Document):
     def validate(self):
         self.title = f"Instructor Payout: {self.start_date} to {self.end_date} ({self.billing_cycle})"
-        if self.docstatus == 0 and self.start_date and self.end_date and not self.get("instructor_rows"):
-            self._populate_instructor_rows()
+        dates_changed = self.has_value_changed("start_date") or self.has_value_changed("end_date")
+        if self.docstatus == 0 and self.start_date and self.end_date and (not self.get("instructor_rows") or dates_changed):
+            self._populate_instructor_rows(force=dates_changed)
 
-    def _populate_instructor_rows(self):
-        from lms.lms.stride_lms import _get_billing_settings, _calculate_instructor_financials
+    @frappe.whitelist()
+    def fetch_instructor_rows(self):
+        self._populate_instructor_rows(force=True)
+        self.save()
+        return self
+
+    def _populate_instructor_rows(self, force=False):
+        from lms.lms.stride_lms import (
+            _get_billing_settings,
+            _calculate_instructor_financials,
+            _get_eligible_instructor_emails,
+        )
+
+        if not self.start_date or not self.end_date:
+            return
+
+        if force:
+            self.set("instructor_rows", [])
 
         settings = _get_billing_settings()
-        role_users = frappe.db.sql(
-            """SELECT DISTINCT u.name FROM `tabUser` u
-               JOIN `tabHas Role` hr ON hr.parent = u.name
-               WHERE hr.role IN ('Instructor', 'Course Creator', 'Moderator')
-                 AND u.enabled = 1 AND u.name NOT IN ('Administrator','Guest')""",
-            as_dict=True,
-        )
-        instructor_emails = [u.name for u in role_users]
-        content_owners = frappe.db.sql(
-            """SELECT DISTINCT owner FROM `tabLMS Course` WHERE owner NOT IN ('Administrator','Guest')
-               UNION
-               SELECT DISTINCT owner FROM `tabLMS Batch` WHERE owner NOT IN ('Administrator','Guest')""",
-            as_dict=True,
-        )
-        for r in content_owners:
-            if r.owner and r.owner not in instructor_emails:
-                instructor_emails.append(r.owner)
+        instructor_emails = _get_eligible_instructor_emails()
 
         for email in instructor_emails:
-            if not frappe.db.exists("User", email):
-                continue
             data = _calculate_instructor_financials(email, self.start_date, self.end_date, settings)
             if data is None or data.get("gross_sales", 0) <= 0:
                 continue
