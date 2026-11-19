@@ -5759,12 +5759,8 @@ def get_courses(
     user = user or frappe.session.user
     role_info = get_user_role_info(user)
     user_roles = set(frappe.get_roles(user))
-    is_privileged = bool(PRIVILEGED_ROLES & set(frappe.get_roles()))
-    is_instructor_only = INSTRUCTOR_ROLE in user_roles and not is_privileged
-
-    role_info = get_user_role_info(user)
-    user_roles = set(frappe.get_roles(user))
     is_privileged = bool(PRIVILEGED_ROLES & user_roles)
+    is_instructor_only = bool(role_info.get("is_instructor")) and not is_privileged
 
     # Apply course type filters
     if type == "paid":
