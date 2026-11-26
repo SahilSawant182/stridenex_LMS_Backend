@@ -313,7 +313,7 @@ class LMSLiveClass(Document):
 			}
 		)
 
-		event.save()
+		event.insert(ignore_permissions=True)
 		return event
 
 	def sync_with_google_calendar(self, event, calendar):
@@ -324,7 +324,7 @@ class LMSLiveClass(Document):
 			"description": self.build_event_description(),
 		}
 		event.update(update_data)
-		event.save()
+		event.save(ignore_permissions=True)
 
 	def add_video_conferencing_to_event(self, event):
 		event.reload()
@@ -333,7 +333,7 @@ class LMSLiveClass(Document):
 				"add_video_conferencing": 1,
 			}
 		)
-		event.save()
+		event.save(ignore_permissions=True)
 		event.reload()
 		google_meet_link = event.google_meet_link
 		if google_meet_link:

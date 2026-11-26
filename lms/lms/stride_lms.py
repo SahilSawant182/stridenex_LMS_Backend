@@ -3587,7 +3587,7 @@ def create_live_class(
             "password": password,
         })
 
-        doc.insert()
+        doc.insert(ignore_permissions=True)
         frappe.db.commit()
 
         formatted = _format_live_class_item(doc, is_manager=True)
@@ -3646,7 +3646,7 @@ def update_live_class(
         if start_url is not None:
             doc.start_url = start_url
 
-        doc.save()
+        doc.save(ignore_permissions=True)
         frappe.db.commit()
 
         formatted = _format_live_class_item(doc, is_manager=True)
