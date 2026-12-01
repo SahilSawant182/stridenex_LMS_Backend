@@ -5618,26 +5618,32 @@ def get_user_role_info(user: str) -> dict:
             "created_courses": []
         }
 
-    # Find related instructor accounts in the same organization
+    # Find related instructor accounts in the same organization (only when StrideNEX app is installed)
     org_emails = [user]
-    try:
-        org_parents = frappe.db.sql("""
-            SELECT parent, parenttype FROM `tabContact Details`
-            WHERE email = %s AND parenttype IN ('Industry list', 'College')
-        """, (user,), as_dict=True)
-        if org_parents:
-            owner_email = frappe.db.get_value(org_parents[0].parenttype, org_parents[0].parent, "email")
-            if owner_email:
-                org_emails.append(owner_email)
-        else:
-            owned_industries = frappe.get_all("Industry list", filters={"email": user}, pluck="name")
-            owned_colleges = frappe.get_all("College", filters={"email": user}, pluck="name")
-            if owned_industries:
-                org_emails.extend(frappe.db.sql("SELECT email FROM `tabContact Details` WHERE parent IN %s AND parenttype='Industry list'", (tuple(owned_industries),), pluck="email"))
-            if owned_colleges:
-                org_emails.extend(frappe.db.sql("SELECT email FROM `tabContact Details` WHERE parent IN %s AND parenttype='College'", (tuple(owned_colleges),), pluck="email"))
-    except Exception:
-        pass
+    org_parents = []
+    has_stridenex_org = (
+        "stridenex_app" in frappe.get_installed_apps()
+        and frappe.db.table_exists("Contact Details")
+    )
+    if has_stridenex_org:
+        try:
+            org_parents = frappe.db.sql("""
+                SELECT parent, parenttype FROM `tabContact Details`
+                WHERE email = %s AND parenttype IN ('Industry list', 'College')
+            """, (user,), as_dict=True)
+            if org_parents:
+                owner_email = frappe.db.get_value(org_parents[0].parenttype, org_parents[0].parent, "email")
+                if owner_email:
+                    org_emails.append(owner_email)
+            else:
+                owned_industries = frappe.get_all("Industry list", filters={"email": user}, pluck="name")
+                owned_colleges = frappe.get_all("College", filters={"email": user}, pluck="name")
+                if owned_industries:
+                    org_emails.extend(frappe.db.sql("SELECT email FROM `tabContact Details` WHERE parent IN %s AND parenttype='Industry list'", (tuple(owned_industries),), pluck="email"))
+                if owned_colleges:
+                    org_emails.extend(frappe.db.sql("SELECT email FROM `tabContact Details` WHERE parent IN %s AND parenttype='College'", (tuple(owned_colleges),), pluck="email"))
+        except Exception:
+            pass
 
     org_emails = list(set(e for e in org_emails if e))
 
@@ -5659,7 +5665,11 @@ def get_user_role_info(user: str) -> dict:
 
     # Check Instructor, Course Creator, Mentor, College, Industry, or Partner roles with active plan
     has_lms_plan = True
-    if user != "Administrator" and not set(user_roles).intersection({"Administrator", "System Manager"}):
+    if (
+        "quantbit_billing_platform" in frappe.get_installed_apps()
+        and user != "Administrator"
+        and not set(user_roles).intersection({"Administrator", "System Manager"})
+    ):
         try:
             user_has_lms_pkg_fn = frappe.get_attr(
                 "quantbit_billing_platform.quantbit_billing_platform.doctype.billing_account_master.billing_account_master.user_has_lms_package"
@@ -5670,11 +5680,16 @@ def get_user_role_info(user: str) -> dict:
 
     # For organization contact members (not owner):
     is_contact_member = bool(org_parents)
-    is_org_owner = bool(frappe.db.sql("""
-        SELECT name FROM `tabIndustry list` WHERE email = %s
-        UNION
-        SELECT name FROM `tabCollege` WHERE email = %s
-    """, (user, user)))
+    is_org_owner = False
+    if has_stridenex_org:
+        try:
+            is_org_owner = bool(frappe.db.sql("""
+                SELECT name FROM `tabIndustry list` WHERE email = %s
+                UNION
+                SELECT name FROM `tabCollege` WHERE email = %s
+            """, (user, user)))
+        except Exception:
+            is_org_owner = False
 
     is_student = (
         any(r in ("Student", "Student Base", "Default Student", "Str Student") for r in user_roles)
