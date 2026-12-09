@@ -25,7 +25,7 @@ class LMSBatchFeedback(Document):
 
 		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
 		batch_title = frappe.db.get_value("LMS Batch", self.batch, "title") or self.batch
-		link = get_lms_route(f"batches/{self.batch}")
+		link = get_lms_route(f"batches/{self.batch}#feedback")
 
 		notification = frappe._dict(
 			{

@@ -40,7 +40,7 @@
 			v-else
 			class="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-5 items-start"
 		>
-			<div class="border rounded-lg py-3 px-4 order-2 lg:order-1">
+			<div id="students" class="border rounded-lg py-3 px-4 order-2 lg:order-1">
 				<div class="flex items-center justify-between gap-x-2 mb-3">
 					<h2 class="text-lg-semibold text-ink-gray-9">
 						{{ __('Students') }}
@@ -271,6 +271,10 @@ onMounted(() => {
 	if (JSON.stringify(students.filters) !== JSON.stringify(desired)) {
 		students.update({ filters: desired })
 		students.reload()
+	}
+
+	if (window.location.hash === '#students') {
+		document.getElementById('students')?.scrollIntoView()
 	}
 })
 

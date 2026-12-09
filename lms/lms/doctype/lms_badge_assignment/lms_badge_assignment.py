@@ -16,9 +16,9 @@ class LMSBadgeAssignment(Document):
 		self.validate_owner()
 
 	def after_insert(self):
-		"""N4 – Notify student via system notification and email when a badge is awarded."""
-		self.send_badge_system_notification()
-		self.send_badge_award_email()
+		"""Badge-award notifications are paused until the badge feature is complete."""
+		# self.send_badge_system_notification()
+		# self.send_badge_award_email()
 
 	def send_badge_system_notification(self):
 		"""In-app system notification to the badge recipient."""

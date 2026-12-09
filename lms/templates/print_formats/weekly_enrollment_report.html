@@ -1,0 +1,681 @@
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<style>
+		@page {
+			size: A4 portrait;
+			margin: 12mm 12mm;
+		}
+		body {
+			color: #172033;
+			font-family: Arial, Helvetica, sans-serif;
+			font-size: 9px;
+			line-height: 1.45;
+			margin: 0;
+			padding: 0;
+		}
+		/* Header Banner */
+		.header-table {
+			width: 100%;
+			border-collapse: collapse;
+			border-bottom: 2px solid #183b63;
+			padding-bottom: 10px;
+			margin-bottom: 12px;
+		}
+		.header-table td {
+			vertical-align: middle;
+			padding-bottom: 10px;
+		}
+		.logo {
+			max-height: 36px;
+			max-width: 145px;
+			width: auto;
+			margin-bottom: 4px;
+		}
+		.brand {
+			color: #183b63;
+			font-size: 15px;
+			font-weight: bold;
+			letter-spacing: 0.2px;
+		}
+		.eyebrow {
+			color: #5b708b;
+			font-size: 7.5px;
+			font-weight: bold;
+			letter-spacing: 1px;
+			text-transform: uppercase;
+			margin-top: 2px;
+		}
+		.report-badge {
+			display: inline-block;
+			background: #183b63;
+			color: #ffffff;
+			font-size: 8px;
+			font-weight: bold;
+			letter-spacing: 0.8px;
+			padding: 4px 10px;
+			border-radius: 10px;
+			text-transform: uppercase;
+		}
+		.title-banner {
+			background: #f4f7fc;
+			border: 1px solid #dce5f2;
+			border-left: 4px solid #183b63;
+			border-radius: 4px;
+			padding: 10px 12px;
+			margin-bottom: 12px;
+		}
+		.title-banner h1 {
+			color: #183b63;
+			font-size: 15px;
+			margin: 0 0 6px 0;
+			font-weight: bold;
+		}
+		.meta-table {
+			width: 100%;
+			border-collapse: collapse;
+		}
+		.meta-table td {
+			font-size: 8.5px;
+			color: #4a5a70;
+			padding: 2px 8px 2px 0;
+		}
+		.meta-label {
+			color: #6b7c93;
+			font-weight: bold;
+			text-transform: uppercase;
+			font-size: 7.5px;
+			letter-spacing: 0.4px;
+		}
+		.meta-value {
+			color: #172033;
+			font-weight: bold;
+		}
+
+		/* KPI Summary Cards */
+		.cards-table {
+			width: 100%;
+			border-collapse: separate;
+			border-spacing: 6px 0;
+			margin: 0 -6px 14px -6px;
+		}
+		.card {
+			background: #f8fafd;
+			border: 1px solid #dde6f2;
+			border-radius: 5px;
+			padding: 9px 10px;
+			vertical-align: top;
+		}
+		.card-total {
+			background: #183b63;
+			border-color: #183b63;
+			color: #ffffff;
+		}
+		.card-courses {
+			background: #f0f6ff;
+			border-color: #d6e6fb;
+		}
+		.card-batches {
+			background: #eff9f4;
+			border-color: #d3ede0;
+		}
+		.card-revenue {
+			background: #fdfaf2;
+			border-color: #f0e3c4;
+		}
+		.card-label {
+			font-size: 7.5px;
+			font-weight: bold;
+			letter-spacing: 0.6px;
+			text-transform: uppercase;
+			color: #5b6d85;
+		}
+		.card-total .card-label {
+			color: #b9d8f6;
+		}
+		.card-batches .card-label {
+			color: #3b6e56;
+		}
+		.card-revenue .card-label {
+			color: #876829;
+		}
+		.card-value {
+			font-size: 16px;
+			font-weight: bold;
+			color: #183b63;
+			margin: 3px 0 2px 0;
+			line-height: 1.2;
+		}
+		.card-total .card-value {
+			color: #ffffff;
+		}
+		.card-batches .card-value {
+			color: #176b4a;
+		}
+		.card-revenue .card-value {
+			color: #7c5812;
+			font-size: 12px;
+			margin-top: 5px;
+		}
+		.card-sub {
+			font-size: 7.5px;
+			color: #65778f;
+		}
+		.card-total .card-sub {
+			color: #d8e7f7;
+		}
+		.card-batches .card-sub {
+			color: #4f7d67;
+		}
+		.card-revenue .card-sub {
+			color: #8f7540;
+		}
+
+		/* Section Headings */
+		.section-header {
+			margin: 14px 0 6px 0;
+			padding-bottom: 4px;
+			border-bottom: 1.5px solid #183b63;
+		}
+		.section-title {
+			color: #183b63;
+			font-size: 10.5px;
+			font-weight: bold;
+			text-transform: uppercase;
+			letter-spacing: 0.5px;
+			margin: 0;
+		}
+		.section-subtitle {
+			color: #6b7c93;
+			font-size: 8px;
+			margin-top: 1px;
+		}
+
+		/* Data Tables */
+		table.grid-table {
+			width: 100%;
+			border-collapse: collapse;
+			table-layout: fixed;
+			margin-bottom: 12px;
+		}
+		.grid-table th {
+			background: #183b63;
+			color: #ffffff;
+			font-size: 8px;
+			font-weight: bold;
+			padding: 6px 6px;
+			text-align: left;
+			letter-spacing: 0.3px;
+			border: 1px solid #183b63;
+		}
+		.grid-table td {
+			border-bottom: 1px solid #e4eaf2;
+			border-left: 1px solid #edf1f7;
+			border-right: 1px solid #edf1f7;
+			padding: 5.5px 6px;
+			vertical-align: middle;
+			overflow-wrap: anywhere;
+			word-wrap: break-word;
+			font-size: 8.5px;
+		}
+		.grid-table tbody tr:nth-child(even) td {
+			background: #f9fbfd;
+		}
+		.grid-table tfoot td {
+			background: #eef4fb;
+			border-top: 1.5px solid #183b63;
+			border-bottom: 1.5px solid #183b63;
+			color: #183b63;
+			font-weight: bold;
+			padding: 6px 6px;
+			font-size: 8.5px;
+		}
+		.text-center {
+			text-align: center !important;
+		}
+		.text-right {
+			text-align: right !important;
+		}
+		.muted {
+			color: #8c98a9;
+		}
+		.sub-detail {
+			color: #6b7c93;
+			font-size: 7.5px;
+		}
+
+		/* Pills & Badges */
+		.badge {
+			display: inline-block;
+			padding: 1.5px 6px;
+			border-radius: 8px;
+			font-size: 7.5px;
+			font-weight: bold;
+			text-align: center;
+		}
+		.badge-course {
+			background: #e6f0fd;
+			color: #183b63;
+			border: 1px solid #c9defa;
+		}
+		.badge-batch {
+			background: #e5f6ed;
+			color: #156545;
+			border: 1px solid #bfe6d1;
+		}
+		.badge-count-active {
+			background: #183b63;
+			color: #ffffff;
+			min-width: 16px;
+		}
+		.badge-count-zero {
+			background: #f1f4f8;
+			color: #96a2b4;
+			min-width: 16px;
+		}
+		.badge-paid {
+			background: #e6f6ec;
+			color: #156545;
+		}
+		.badge-pending {
+			background: #fff4e0;
+			color: #9c6514;
+		}
+		.badge-free {
+			background: #f0f4f9;
+			color: #5a6b82;
+		}
+
+		/* Day-Wise Group Block */
+		.day-block {
+			margin-bottom: 11px;
+			page-break-inside: avoid;
+		}
+		.day-header-table {
+			width: 100%;
+			border-collapse: collapse;
+			background: #eef4fb;
+			border: 1px solid #d4e1f1;
+			border-left: 3.5px solid #1769aa;
+		}
+		.day-header-table td {
+			padding: 5px 8px;
+			vertical-align: middle;
+		}
+		.day-title {
+			color: #183b63;
+			font-size: 9.5px;
+			font-weight: bold;
+		}
+		.day-meta {
+			color: #4f627a;
+			font-size: 8px;
+			text-align: right;
+		}
+		.day-details-table {
+			width: 100%;
+			border-collapse: collapse;
+			table-layout: fixed;
+		}
+		.day-details-table th {
+			background: #2b4c73;
+			color: #ffffff;
+			font-size: 7.5px;
+			font-weight: bold;
+			padding: 4.5px 6px;
+			text-align: left;
+			border: 1px solid #2b4c73;
+		}
+		.day-details-table td {
+			border-bottom: 1px solid #e4eaf2;
+			border-left: 1px solid #edf1f7;
+			border-right: 1px solid #edf1f7;
+			padding: 5px 6px;
+			font-size: 8px;
+			vertical-align: top;
+			overflow-wrap: anywhere;
+			word-wrap: break-word;
+		}
+		.day-details-table tbody tr:nth-child(even) td {
+			background: #fafcfe;
+		}
+
+		.footer {
+			border-top: 1px solid #d8e1ec;
+			color: #7a8797;
+			font-size: 7.5px;
+			margin-top: 16px;
+			padding-top: 7px;
+		}
+	</style>
+</head>
+<body>
+	<!-- Top Brand Header -->
+	<table class="header-table">
+		<tr>
+			<td width="65%">
+				{% if logo_url %}<img class="logo" src="{{ logo_url }}" alt="{{ brand_name }}"><br>{% endif %}
+				<div class="brand">{{ brand_name }}</div>
+				<div class="eyebrow">INSTRUCTOR WEEKLY ENROLLMENT DIGEST</div>
+			</td>
+			<td width="35%" class="text-right">
+				<span class="report-badge">7-Day Complete Summary</span>
+				<div style="color:#65748b;font-size:7.5px;margin-top:4px;">Generated: {{ generated_at }}</div>
+			</td>
+		</tr>
+	</table>
+
+	<!-- Report Title & Instructor Metadata -->
+	<div class="title-banner">
+		<h1>Weekly Enrollment Summary &amp; Day-Wise Report</h1>
+		<table class="meta-table">
+			<tr>
+				<td width="32%">
+					<div class="meta-label">Prepared For Instructor</div>
+					<div class="meta-value">{{ instructor_name }}</div>
+				</td>
+				<td width="38%">
+					<div class="meta-label">Reporting Week Window</div>
+					<div class="meta-value">{{ period_start }} &ndash; {{ period_end }}</div>
+				</td>
+				<td width="15%">
+					<div class="meta-label">Active Days</div>
+					<div class="meta-value">{{ active_days_count if active_days_count is defined else '—' }} / {{ total_days_count if total_days_count is defined else 7 }} Days</div>
+				</td>
+				<td width="15%">
+					<div class="meta-label">Peak Day</div>
+					<div class="meta-value">
+						{% if peak_day %}{{ peak_day.day_short }}, {{ peak_day.short_date }} ({{ peak_day.total_count }}){% else %}&mdash;{% endif %}
+					</div>
+				</td>
+			</tr>
+		</table>
+	</div>
+
+	<!-- Complete Week KPI Summary Cards -->
+	{% set week_total = total_enrollments if total_enrollments is defined else (counts.Course + counts.Batch) %}
+	{% set week_free = total_free if total_free is defined else (free_counts.Course + free_counts.Batch) %}
+	{% set week_paid = total_paid if total_paid is defined else (paid_counts.Course + paid_counts.Batch) %}
+	<table class="cards-table">
+		<tr>
+			<td class="card card-total" width="25%">
+				<div class="card-label">Complete Week Total</div>
+				<div class="card-value">{{ week_total }}</div>
+				<div class="card-sub">{{ week_free }} free &middot; {{ week_paid }} paid</div>
+			</td>
+			<td class="card card-courses" width="25%">
+				<div class="card-label">Course Enrollments</div>
+				<div class="card-value">{{ counts.Course }}</div>
+				<div class="card-sub">{{ free_counts.Course }} free &middot; {{ paid_counts.Course }} paid</div>
+			</td>
+			<td class="card card-batches" width="25%">
+				<div class="card-label">Batch Enrollments</div>
+				<div class="card-value">{{ counts.Batch }}</div>
+				<div class="card-sub">{{ free_counts.Batch }} free &middot; {{ paid_counts.Batch }} paid</div>
+			</td>
+			<td class="card card-revenue" width="25%">
+				<div class="card-label">Total Revenue Before Deduction</div>
+				<div class="card-value">
+					{% if payment_totals %}
+						{% for total in payment_totals %}
+							{{ total.currency }} {{ "{:,.2f}".format(total.amount) }}{% if not loop.last %}<br>{% endif %}
+						{% endfor %}
+					{% else %}
+						No Paid Receipts
+					{% endif %}
+				</div>
+				<div class="card-sub">confirmed across 7 days</div>
+			</td>
+		</tr>
+	</table>
+
+	<!-- SECTION 1: Day-Wise Breakdown Summary Table -->
+	{% if daily_summary %}
+	<div class="section-header">
+		<div class="section-title">1. Day-Wise Enrollment Summary (Complete Week Breakdown)</div>
+		<div class="section-subtitle">Daily distribution of course and batch enrollments across the 7-day reporting period.</div>
+	</div>
+	<table class="grid-table">
+		<colgroup>
+			<col style="width:14%">
+			<col style="width:14%">
+			<col style="width:16%">
+			<col style="width:16%">
+			<col style="width:10%">
+			<col style="width:10%">
+			<col style="width:20%">
+		</colgroup>
+		<thead>
+			<tr>
+				<th>Day</th>
+				<th>Date</th>
+				<th class="text-center">Courses</th>
+				<th class="text-center">Batches</th>
+				<th class="text-center">Free / Paid</th>
+				<th class="text-center">Day Total</th>
+				<th class="text-right">Confirmed Payments</th>
+			</tr>
+		</thead>
+		<tbody>
+			{% for day in daily_summary %}
+			<tr>
+				<td><strong>{{ day.day_name }}</strong></td>
+				<td>{{ day.date_label }}</td>
+				<td class="text-center">
+					{% if day.course_count > 0 %}
+						<strong>{{ day.course_count }}</strong>
+						<span class="sub-detail">({{ day.course_free_count }}F / {{ day.course_paid_count }}P)</span>
+					{% else %}
+						<span class="muted">0</span>
+					{% endif %}
+				</td>
+				<td class="text-center">
+					{% if day.batch_count > 0 %}
+						<strong>{{ day.batch_count }}</strong>
+						<span class="sub-detail">({{ day.batch_free_count }}F / {{ day.batch_paid_count }}P)</span>
+					{% else %}
+						<span class="muted">0</span>
+					{% endif %}
+				</td>
+				<td class="text-center">
+					{% if day.total_count > 0 %}
+						{{ day.free_count }} / {{ day.paid_count }}
+					{% else %}
+						<span class="muted">&mdash;</span>
+					{% endif %}
+				</td>
+				<td class="text-center">
+					<span class="badge {% if day.total_count > 0 %}badge-count-active{% else %}badge-count-zero{% endif %}">
+						{{ day.total_count }}
+					</span>
+				</td>
+				<td class="text-right">
+					{% if day.payment_totals_text != '—' %}
+						<strong>{{ day.payment_totals_text }}</strong>
+					{% else %}
+						<span class="muted">&mdash;</span>
+					{% endif %}
+				</td>
+			</tr>
+			{% endfor %}
+		</tbody>
+		<tfoot>
+			<tr>
+				<td colspan="2">Complete Week Total ({{ daily_summary | length }} Days)</td>
+				<td class="text-center">{{ counts.Course }} ({{ free_counts.Course }}F / {{ paid_counts.Course }}P)</td>
+				<td class="text-center">{{ counts.Batch }} ({{ free_counts.Batch }}F / {{ paid_counts.Batch }}P)</td>
+				<td class="text-center">{{ week_free }} / {{ week_paid }}</td>
+				<td class="text-center">{{ week_total }}</td>
+				<td class="text-right">{{ payment_totals_text if payment_totals_text is defined else '—' }}</td>
+			</tr>
+		</tfoot>
+	</table>
+	{% endif %}
+
+	<!-- SECTION 2: Course & Batch Wise Weekly Performance -->
+	{% if item_summary %}
+	<div class="section-header">
+		<div class="section-title">2. Course &amp; Batch Weekly Breakdown</div>
+		<div class="section-subtitle">Aggregated weekly enrollment totals grouped by course and cohort batch.</div>
+	</div>
+	<table class="grid-table">
+		<colgroup>
+			<col style="width:12%">
+			<col style="width:43%">
+			<col style="width:13%">
+			<col style="width:14%">
+			<col style="width:18%">
+		</colgroup>
+		<thead>
+			<tr>
+				<th>Type</th>
+				<th>Course / Batch Title</th>
+				<th class="text-center">Pricing</th>
+				<th class="text-center">Enrollments</th>
+				<th class="text-right">Confirmed Revenue</th>
+			</tr>
+		</thead>
+		<tbody>
+			{% for item in item_summary %}
+			<tr>
+				<td>
+					<span class="badge {% if item.category == 'Course' %}badge-course{% else %}badge-batch{% endif %}">
+						{{ item.category }}
+					</span>
+				</td>
+				<td><strong>{{ item.title }}</strong></td>
+				<td class="text-center">
+					{% if item.is_paid %}
+						<span class="badge badge-paid">Paid</span>
+					{% else %}
+						<span class="badge badge-free">Free</span>
+					{% endif %}
+				</td>
+				<td class="text-center"><strong>{{ item.enrollment_count }}</strong></td>
+				<td class="text-right">{{ item.payment_totals_text }}</td>
+			</tr>
+			{% endfor %}
+		</tbody>
+	</table>
+	{% endif %}
+
+	<!-- SECTION 3: Day-Wise Student Enrollment Details -->
+	<div class="section-header">
+		<div class="section-title">3. Day-Wise Student Enrollment Roster</div>
+		<div class="section-subtitle">Chronological day-by-day log of individual student enrollments during the week.</div>
+	</div>
+
+	{% if daily_summary %}
+		{% for day in daily_summary %}
+			{% if day.total_count > 0 %}
+			<div class="day-block">
+				<table class="day-header-table">
+					<tr>
+						<td width="45%">
+							<span class="day-title">{{ day.day_name }}, {{ day.date_label }}</span>
+						</td>
+						<td width="55%" class="day-meta">
+							<strong>{{ day.total_count }}</strong> Enrollment{% if day.total_count != 1 %}s{% endif %}
+							&nbsp;&middot;&nbsp; Courses: <strong>{{ day.course_count }}</strong>
+							&nbsp;&middot;&nbsp; Batches: <strong>{{ day.batch_count }}</strong>
+							{% if day.payment_totals_text != '—' %}
+							&nbsp;&middot;&nbsp; Confirmed: <strong>{{ day.payment_totals_text }}</strong>
+							{% endif %}
+						</td>
+					</tr>
+				</table>
+				<table class="day-details-table">
+					<colgroup>
+						<col style="width:5%">
+						<col style="width:11%">
+						<col style="width:31%">
+						<col style="width:23%">
+						<col style="width:13%">
+						<col style="width:17%">
+					</colgroup>
+					<thead>
+						<tr>
+							<th class="text-center">#</th>
+							<th>Type</th>
+							<th>Learning Item</th>
+							<th>Student</th>
+							<th>Time Joined</th>
+							<th class="text-right">Payment Status</th>
+						</tr>
+					</thead>
+					<tbody>
+						{% for enrollment in day.enrollments %}
+						<tr>
+							<td class="text-center muted">{{ loop.index }}</td>
+							<td>
+								<span class="badge {% if enrollment.category == 'Course' %}badge-course{% else %}badge-batch{% endif %}">
+									{{ enrollment.category }}
+								</span>
+							</td>
+							<td><strong>{{ enrollment.title }}</strong></td>
+							<td>{{ enrollment.student_name }}</td>
+							<td>{{ enrollment.enrolled_time if enrollment.enrolled_time is defined else enrollment.enrolled_at }}</td>
+							<td class="text-right">
+								{% if enrollment.payment_received %}
+									<span class="badge badge-paid">{{ enrollment.currency }} {{ "{:,.2f}".format(enrollment.amount) }}</span>
+								{% elif enrollment.is_paid %}
+									<span class="badge badge-pending">Awaiting confirmation</span>
+								{% else %}
+									<span class="badge badge-free">Free</span>
+								{% endif %}
+							</td>
+						</tr>
+						{% endfor %}
+					</tbody>
+				</table>
+			</div>
+			{% endif %}
+		{% endfor %}
+	{% else %}
+		<!-- Fallback flat table if daily_summary is not passed -->
+		<table class="grid-table">
+			<colgroup>
+				<col style="width:10%">
+				<col style="width:30%">
+				<col style="width:23%">
+				<col style="width:18%">
+				<col style="width:19%">
+			</colgroup>
+			<thead>
+				<tr>
+					<th>Type</th><th>Learning item</th><th>Student</th><th>Joined</th><th class="text-right">Payment</th>
+				</tr>
+			</thead>
+			<tbody>
+				{% for enrollment in enrollments %}
+				<tr>
+					<td>{{ enrollment.category }}</td>
+					<td>{{ enrollment.title }}</td>
+					<td>{{ enrollment.student_name }}</td>
+					<td>{{ enrollment.enrolled_at }}</td>
+					<td class="text-right">
+						{% if enrollment.payment_received %}
+						{{ enrollment.currency }} {{ "{:,.2f}".format(enrollment.amount) }}
+						{% elif enrollment.is_paid %}
+						Awaiting confirmation
+						{% else %}
+						Free
+						{% endif %}
+					</td>
+				</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	{% endif %}
+
+	<div class="footer">
+		<table width="100%" style="border-collapse:collapse;">
+			<tr>
+				<td>Confidential Instructor Report &middot; Prepared by {{ brand_name }}</td>
+				<td class="text-right">Generated on {{ generated_at }}</td>
+			</tr>
+		</table>
+	</div>
+</body>
+</html>

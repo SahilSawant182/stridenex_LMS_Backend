@@ -3,7 +3,7 @@
 
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 from frappe.utils import add_to_date, now_datetime
@@ -73,6 +73,91 @@ NON_EMBED_BLOCKS = {
 def _content(*blocks):
 	"""Wrap blocks in the EditorJS save() envelope that the `content` field stores."""
 	return json.dumps({"time": 0, "version": "2.30.0", "blocks": list(blocks)})
+
+
+class TestCourseContentUpdateNotifications(unittest.TestCase):
+	def setUp(self):
+		from lms.lms.doctype.course_lesson import course_lesson
+
+		self.course_lesson = course_lesson
+
+	def test_new_lesson_sends_content_update_email(self):
+		lesson = Mock(course="COURSE-1", title="Lesson 1")
+		with patch.object(
+			self.course_lesson, "notify_enrolled_students_of_content_update"
+		) as notify:
+			self.course_lesson.CourseLesson.after_insert(lesson)
+
+		lesson.validate_progress_recalculation.assert_called_once_with()
+		notify.assert_called_once_with(
+			course="COURSE-1",
+			lesson_title="Lesson 1",
+			update_type="New lesson added",
+			update_description="A new lesson has been added to your course.",
+		)
+
+	def test_student_facing_content_edit_sends_content_update_email(self):
+		lesson = Mock(course="COURSE-1", title="Lesson 1")
+		lesson.get_doc_before_save.return_value = object()
+		lesson.has_value_changed.side_effect = lambda field: field == "content"
+		with patch.object(
+			self.course_lesson, "notify_enrolled_students_of_content_update"
+		) as notify:
+			self.course_lesson.CourseLesson.on_update(lesson)
+
+		lesson.validate_quiz_id.assert_called_once_with()
+		notify.assert_called_once_with(
+			course="COURSE-1",
+			lesson_title="Lesson 1",
+			update_type="Lesson content updated",
+			update_description="New learning material has been added or updated in this lesson.",
+		)
+
+	def test_sends_email_to_enrolled_students_for_published_course(self):
+		def get_value(doctype, name, field):
+			values = {
+				("LMS Course", "published"): 1,
+				("LMS Course", "title"): "Course 1",
+				("User", "student@example.com"): "Student",
+			}
+			key = (doctype, field) if doctype == "LMS Course" else (doctype, name)
+			return values.get(key)
+
+		with (
+			patch.object(frappe.db, "get_value", side_effect=get_value),
+			patch.object(frappe, "get_all", return_value=["student@example.com"]),
+			patch.object(frappe, "sendmail") as sendmail,
+			patch.object(
+				self.course_lesson, "get_frontend_url", return_value="https://lms.example"
+			),
+			patch.object(
+				self.course_lesson, "get_lms_route", return_value="/lms/courses/COURSE-1"
+			),
+		):
+			self.course_lesson.notify_enrolled_students_of_content_update(
+				"COURSE-1", "Lesson 1", "New lesson added", "A new lesson was added."
+			)
+
+		sendmail.assert_called_once()
+		self.assertEqual(sendmail.call_args.kwargs["recipients"], "student@example.com")
+		self.assertEqual(sendmail.call_args.kwargs["template"], "course_content_update")
+		self.assertEqual(
+			sendmail.call_args.kwargs["args"]["course_link"],
+			"/lms/courses/COURSE-1",
+		)
+
+	def test_unpublished_course_does_not_send_email(self):
+		with (
+			patch.object(frappe.db, "get_value", return_value=0),
+			patch.object(frappe, "get_all") as get_all,
+			patch.object(frappe, "sendmail") as sendmail,
+		):
+			self.course_lesson.notify_enrolled_students_of_content_update(
+				"COURSE-1", "Lesson 1", "New lesson added", "A new lesson was added."
+			)
+
+		get_all.assert_not_called()
+		sendmail.assert_not_called()
 
 
 class TestApplyEnforcementFlags(unittest.TestCase):

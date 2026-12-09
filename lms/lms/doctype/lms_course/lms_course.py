@@ -113,6 +113,10 @@ class LMSCourse(Document):
 			self.card_gradient = random.choice(colors)
 
 	def on_update(self):
+		from lms.lms.doctype.course_instructor.course_instructor import notify_new_instructors
+
+		notify_new_instructors(self, self.get_doc_before_save())
+
 		if not self.upcoming and self.has_value_changed("upcoming"):
 			self.send_email_to_interested_users()
 
@@ -229,6 +233,213 @@ def send_system_notification_for_published_courses(courses):
 		)
 		make_notification_logs(notification, students)
 		frappe.db.set_value("LMS Course", course.name, "notification_sent", 1)
+
+
+def get_user_last_active_time(user):
+	"""Returns the most recent activity timestamp for a user from Activity Log, User session, or LMS Progress.
+	Does NOT use registration/creation date, measuring only actual activity.
+	"""
+	from frappe.utils import get_datetime
+
+	activity_dates = []
+
+	# 1. Activity Log (Login / page operations)
+	last_log = frappe.db.get_value(
+		"Activity Log",
+		{"user": user, "status": "Success"},
+		"communication_date",
+		order_by="communication_date desc",
+	)
+	if last_log:
+		activity_dates.append(get_datetime(last_log))
+
+	# 2. User last_active or last_login
+	u_active = frappe.db.get_value("User", user, "last_active")
+	if u_active:
+		activity_dates.append(get_datetime(u_active))
+
+	u_login = frappe.db.get_value("User", user, "last_login")
+	if u_login:
+		activity_dates.append(get_datetime(u_login))
+
+	# 3. LMS Course Progress (for student interactions)
+	last_prog = frappe.db.get_value(
+		"LMS Course Progress",
+		{"member": user},
+		"modified",
+		order_by="modified desc",
+	)
+	if last_prog:
+		activity_dates.append(get_datetime(last_prog))
+
+	if activity_dates:
+		return max(activity_dates)
+	return None
+
+
+def send_free_courses_waiting_notification(recipients=None, target_days=7, force_send=False, featured_limit=3):
+	"""Sends exciting 'X Free courses waiting' email notification to students who have been inactive for target_days (email-only).
+	Uses actual activity timestamps (Activity Log / last_login / last_active / Course Progress), never registration date.
+	"""
+	outgoing = frappe.get_cached_value(
+		"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
+	)
+	if not (outgoing or frappe.conf.get("mail_login")):
+		return []
+
+	from frappe.utils import date_diff, getdate, format_date, nowdate
+	from lms.lms.utils import get_frontend_url
+
+	if not recipients:
+		recipients = frappe.get_all(
+			"User",
+			{"enabled": 1, "user_type": "Website User"},
+			pluck="name",
+		)
+	elif isinstance(recipients, str):
+		recipients = [recipients]
+
+	if not recipients:
+		return []
+
+	total_free_count = frappe.db.count("LMS Course", {"published": 1, "paid_course": 0})
+	featured_docs = frappe.get_all(
+		"LMS Course",
+		{"published": 1, "paid_course": 0, "title": ["not like", "%test%"]},
+		["name", "title", "short_introduction"],
+		limit=featured_limit,
+		order_by="enrollments desc",
+	)
+	if len(featured_docs) < featured_limit:
+		featured_docs = frappe.get_all(
+			"LMS Course",
+			{"published": 1, "paid_course": 0},
+			["name", "title", "short_introduction"],
+			limit=featured_limit,
+			order_by="enrollments desc",
+		)
+
+	featured_courses = []
+	for c in featured_docs:
+		course_url = get_frontend_url(get_lms_route(f"courses/{c.name}"))
+		featured_courses.append({
+			"name": c.name,
+			"title": c.title,
+			"short_introduction": c.short_introduction or "",
+			"url": course_url,
+		})
+
+	catalog_url = get_frontend_url(get_lms_route("courses"))
+	subject = _("🎁 {0}+ Free Courses Are Waiting For You on Stridenex!").format(total_free_count)
+
+	sent_list = []
+	for student_email in recipients:
+		last_active_time = get_user_last_active_time(student_email)
+		# Only evaluate if the user actually had activity (ignoring registration date)
+		if not last_active_time and not force_send:
+			continue
+
+		days_inactive = date_diff(nowdate(), getdate(last_active_time)) if last_active_time else (target_days or 7)
+
+		# Check if inactive for target_days
+		if not force_send and target_days is not None and days_inactive != target_days:
+			continue
+
+		student_name = frappe.db.get_value("User", student_email, "full_name") or student_email
+		last_active_str = format_date(last_active_time, "medium") if last_active_time else "7 days ago"
+
+		args = {
+			"student_name": student_name,
+			"free_course_count": total_free_count,
+			"featured_courses": featured_courses,
+			"catalog_url": catalog_url,
+			"days_inactive": days_inactive if days_inactive > 0 else (target_days or 7),
+			"last_active": last_active_str,
+		}
+		try:
+			frappe.sendmail(
+				recipients=student_email,
+				subject=subject,
+				template="free_courses_waiting",
+				args=args,
+				header=None,
+				retry=3,
+				now=False,
+			)
+			sent_list.append(student_email)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), f"LMS: Free courses waiting email failed for {student_email}")
+
+	return sent_list
+
+
+def send_instructor_create_first_course_notification(recipients=None, target_days=7, force_send=False):
+	"""Sends encouraging onboarding & re-engagement email to instructors who have been inactive for target_days.
+	Uses actual activity timestamps (Activity Log / last_login / last_active), never registration date.
+	"""
+	outgoing = frappe.get_cached_value(
+		"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
+	)
+	if not (outgoing or frappe.conf.get("mail_login")):
+		return []
+
+	from frappe.utils import date_diff, getdate, format_date, nowdate
+	from lms.lms.utils import get_frontend_url
+
+	if not recipients:
+		instructor_roles = frappe.get_all(
+			"Has Role",
+			{"role": ["in", ["Course Creator", "Instructor"]]},
+			pluck="parent",
+			distinct=True,
+		)
+		recipients = list(set(instructor_roles))
+	elif isinstance(recipients, str):
+		recipients = [recipients]
+
+	if not recipients:
+		return []
+
+	new_course_url = get_frontend_url(get_lms_route("courses/create"))
+	new_batch_url = get_frontend_url(get_lms_route("batches/create"))
+	subject = _("💡 Turn Your Expertise Into Impact — Create Your First Course on Stridenex")
+
+	sent_list = []
+	for inst_email in recipients:
+		last_active_time = get_user_last_active_time(inst_email)
+		if not last_active_time and not force_send:
+			continue
+
+		days_inactive = date_diff(nowdate(), getdate(last_active_time)) if last_active_time else (target_days or 7)
+
+		if not force_send and target_days is not None and days_inactive != target_days:
+			continue
+
+		inst_name = frappe.db.get_value("User", inst_email, "full_name") or inst_email
+		last_active_str = format_date(last_active_time, "medium") if last_active_time else "7 days ago"
+
+		args = {
+			"instructor_name": inst_name,
+			"new_course_url": new_course_url,
+			"new_batch_url": new_batch_url,
+			"days_inactive": days_inactive if days_inactive > 0 else (target_days or 7),
+			"last_active": last_active_str,
+		}
+		try:
+			frappe.sendmail(
+				recipients=inst_email,
+				subject=subject,
+				template="instructor_create_first_course",
+				args=args,
+				header=None,
+				retry=3,
+				now=False,
+			)
+			sent_list.append(inst_email)
+		except Exception:
+			frappe.log_error(frappe.get_traceback(), f"LMS: Instructor first course email failed for {inst_email}")
+
+	return sent_list
 
 
 def update_course_statistics():

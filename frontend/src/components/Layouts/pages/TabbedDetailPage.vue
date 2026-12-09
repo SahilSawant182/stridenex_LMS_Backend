@@ -63,6 +63,7 @@ import type { Component } from 'vue'
 
 export interface DetailTab {
 	key: string
+	hashAliases?: string[]
 	label: string
 	shortLabel?: string
 	icon: string
@@ -140,13 +141,20 @@ function setInstance(key: string, el: unknown): void {
 }
 
 function keyFromHash(): string {
-	return route.hash.replace('#', '')
+	return route.hash.slice(1).split('#')[0]
+}
+
+function tabMatchesHash(tab: DetailTab, key: string): boolean {
+	return tab.key === key || Boolean(tab.hashAliases?.includes(key))
 }
 
 function selectFromHash(): void {
 	const key = keyFromHash()
 	if (!key) return
-	const index = visibleTabs.value.findIndex((tab) => tab.key === key)
+	if (route.hash !== `#${key}`) {
+		router.replace({ ...route, hash: `#${key}` })
+	}
+	const index = visibleTabs.value.findIndex((tab) => tabMatchesHash(tab, key))
 	if (index !== -1) tabIndex.value = index
 }
 
@@ -154,7 +162,7 @@ onMounted(selectFromHash)
 
 watch(tabIndex, () => {
 	const tab = activeTab.value
-	if (tab && tab.key !== keyFromHash()) {
+	if (tab && !tabMatchesHash(tab, keyFromHash())) {
 		router.push({ ...route, hash: `#${tab.key}` })
 	}
 })

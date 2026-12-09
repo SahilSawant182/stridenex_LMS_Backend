@@ -6,6 +6,8 @@ from frappe import _
 from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
 from frappe.model.document import Document
 
+from lms.lms.utils import get_frontend_url, get_lms_route
+
 
 class CourseInstructor(Document):
 	def after_insert(self):
@@ -17,6 +19,24 @@ class CourseInstructor(Document):
 		)
 
 
+def notify_new_instructors(doc, previous_doc=None):
+	"""Notify instructors added through a course or batch child table."""
+	previous_instructors = {
+		row.name: row.instructor
+		for row in (previous_doc.get("instructors") or [])
+	} if previous_doc else {}
+
+	for row in doc.get("instructors") or []:
+		if previous_instructors.get(row.name) == row.instructor:
+			continue
+		notify_instructor_assigned(
+			instructor=row.instructor,
+			parenttype=doc.doctype,
+			parent=doc.name,
+			assigned_by=frappe.session.user,
+		)
+
+
 def notify_instructor_assigned(instructor, parenttype, parent, assigned_by=None):
 	"""Item 66: Alert instructor immediately via In-App System and Email when added to a course or batch."""
 	if not instructor or not parent:
@@ -24,6 +44,8 @@ def notify_instructor_assigned(instructor, parenttype, parent, assigned_by=None)
 
 	# Don't notify if user is assigning themselves
 	assigner = assigned_by or frappe.session.user or "Administrator"
+	if instructor == assigner:
+		return
 	assigner_name = frappe.db.get_value("User", assigner, "full_name") or assigner or "Administrator"
 	inst_name = frappe.db.get_value("User", instructor, "full_name") or instructor
 
@@ -32,17 +54,16 @@ def notify_instructor_assigned(instructor, parenttype, parent, assigned_by=None)
 	start_date_str = None
 	if assignment_type == "Course":
 		title = frappe.db.get_value("LMS Course", parent, "title") or parent
-		dashboard_link = f"/course/{parent}"
+		dashboard_route = get_lms_route(f"courses/{parent}")
 	else:
 		batch_data = frappe.db.get_value("LMS Batch", parent, ["title", "start_date"], as_dict=True)
 		title = batch_data.title if batch_data else parent
 		start_date_str = frappe.utils.format_date(batch_data.start_date, "medium") if batch_data and batch_data.start_date else None
-		dashboard_link = f"/batch/{parent}"
+		dashboard_route = get_lms_route(f"batches/{parent}")
 
-	from lms.lms.utils import get_frontend_url, get_lms_route
 	site_url = get_frontend_url()
 	app_name = "Stridenex-LMS"
-	lms_route = get_lms_route(f"{'courses' if assignment_type == 'Course' else 'batches'}/{parent}")
+	dashboard_url = get_frontend_url(dashboard_route)
 
 	subject = _("🎯 You've been assigned as Instructor for {0}: {1}").format(assignment_type, title)
 
@@ -58,7 +79,7 @@ def notify_instructor_assigned(instructor, parenttype, parent, assigned_by=None)
 			"document_name": parent,
 			"from_user": assigner,
 			"type": "Alert",
-			"link": lms_route,
+			"link": dashboard_route,
 		}
 	)
 	try:
@@ -80,7 +101,8 @@ def notify_instructor_assigned(instructor, parenttype, parent, assigned_by=None)
 		"title": title,
 		"assigned_date": frappe.utils.format_date(frappe.utils.nowdate(), "medium"),
 		"start_date": start_date_str,
-		"dashboard_link": dashboard_link,
+		"dashboard_url": dashboard_url,
+		"workspace_action": _("Open Course Workspace") if assignment_type == "Course" else _("Open Batch Workspace"),
 		"site_url": site_url,
 		"app_name": app_name,
 	}

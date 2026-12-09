@@ -1,32 +1,202 @@
-<p>
-    {{ _("Dear ") }} {{ student_name }},
-</p>
-<br>
-<p>
-    {{ _("The batch you have enrolled for is starting tomorrow. Please be prepared and be on time for the session.") }}
-</p>
-<br>
-<p>
-    <b>{{ _("Batch:") }}</b> {{ title }}
-</p>
-<p>
-    <b>{{ _("Start Date:") }}</b> {{ frappe.utils.format_date(start_date, "long") }}
-</p>
-<p>
-    <b>{{ _("Timings:") }}</b> {{ frappe.utils.format_time(start_time, "hh:mm a") }}
-</p>
-<p>
-    <b>{{ _("Medium:") }}</b> {{ medium }}
-</p>
-<br>
-<p>
-    <a href="{{ get_lms_route('batches/' ~ name) }}">👉 {{ _("Visit your batch") }}</a>
-</p>
-<br>
-<p>
-    {{ _("If you have any questions or require assistance, feel free to contact us.") }}
-</p>
-<br>
-<p>
-    {{ _("Best Regards") }}
-</p>
+<!-- Batch Starts Tomorrow - Student Reminder -->
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>Your Batch Starts Tomorrow!</title>
+  <style type="text/css">
+    body, table, td, a {
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
+    }
+    table, td {
+      mso-table-lspace: 0pt;
+      mso-table-rspace: 0pt;
+      border-collapse: collapse !important;
+    }
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .email-card {
+      width: 100% !important;
+      max-width: 600px !important;
+      margin: 0 auto !important;
+    }
+    @media only screen and (max-width: 600px) {
+      .outer-wrap { padding: 12px 8px !important; }
+      .email-card { width: 100% !important; max-width: 100% !important; border-radius: 12px !important; }
+      .header-cell { padding: 26px 18px !important; }
+      .header-title { font-size: 21px !important; line-height: 28px !important; }
+      .body-cell { padding: 22px 16px !important; }
+      .inner-cell { padding: 16px 14px !important; }
+      .footer-cell { padding: 22px 16px !important; }
+      .cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; padding: 14px 16px !important; }
+      .stack-row-label { width: 38% !important; font-size: 13px !important; }
+      .stack-row-value { width: 62% !important; font-size: 13px !important; text-align: right !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:#f1f5f9;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" align="center" style="width:100%;margin:0;padding:0;background-color:#f1f5f9;">
+    <tr>
+      <td align="center" valign="top" class="outer-wrap" style="padding:32px 16px;">
+        <!--[if mso]>
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" align="center">
+        <tr><td>
+        <![endif]-->
+        <table role="presentation" align="center" class="email-card" width="100%" cellspacing="0" cellpadding="0" border="0"
+          style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(15,23,42,0.06);">
+
+          <!-- Top Brand Bar -->
+          <tr>
+            <td style="padding:16px 28px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:17px;font-weight:800;color:#0f0fbd;letter-spacing:-0.3px;">
+                    Stride<span style="color:#ff6b00;">Nex</span>
+                  </td>
+                  <td align="right" style="font-size:11px;font-weight:700;color:#d97706;background:#fef3c7;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:0.5px;">
+                    BATCH STARTS TOMORROW
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td align="center" class="header-cell"
+              style="background-color:#0f172a;background:linear-gradient(135deg,#0f172a 0%,#1e293b 50%,#334155 100%);padding:36px 32px;text-align:center;">
+              <div
+                style="display:inline-block;background:rgba(245,158,11,0.2);border-radius:50%;width:60px;height:60px;line-height:60px;font-size:30px;margin-bottom:14px;text-align:center;">
+                ⏳</div>
+              <h1 class="header-title" style="color:#ffffff;font-size:24px;font-weight:700;margin:0 0 8px;letter-spacing:-0.4px;line-height:1.3;">
+                Get Ready: Your Batch Starts Tomorrow!
+              </h1>
+              <p style="color:#cbd5e1;font-size:14px;margin:0;line-height:1.4;">
+                Review your schedule and make final preparations for your live sessions
+              </p>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td class="body-cell" style="padding:32px 30px;background-color:#ffffff;">
+              <p style="color:#1e293b;font-size:15px;margin:0 0 14px;font-weight:600;">
+                Hello <strong>{{ student_name }}</strong>,
+              </p>
+              <p style="color:#475569;font-size:14.5px;line-height:1.6;margin:0 0 20px;">
+                The batch you enrolled for, <strong style="color:#0f172a;">{{ title }}</strong>, is scheduled to commence <strong>tomorrow</strong>! Please check your batch schedule below and prepare to join on time.
+              </p>
+
+              <!-- Batch Overview Card -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="background-color:#ffffff;border-radius:12px;border:1px solid #bfdbfe;margin-bottom:22px;box-shadow:0 1px 4px rgba(37,99,235,0.08);overflow:hidden;">
+                <tr>
+                  <td class="inner-cell" style="padding:18px 20px;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:#d97706;text-transform:uppercase;margin-bottom:12px;">
+                      🗓️ BATCH SCHEDULE &amp; DETAILS
+                    </div>
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+                      <tr>
+                        <td class="stack-row-label" style="padding:8px 0;color:#64748b;font-size:13.5px;width:38%;">Batch Title</td>
+                        <td class="stack-row-value" align="right" style="padding:8px 0;color:#0f172a;font-size:14px;font-weight:700;word-break:break-word;">{{ title }}</td>
+                      </tr>
+                      <tr>
+                        <td class="stack-row-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Start Date</td>
+                        <td class="stack-row-value" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#0f172a;font-size:14px;font-weight:600;">
+                          {{ frappe.utils.format_date(start_date, "long") if start_date else "Tomorrow" }}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td class="stack-row-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Session Timing</td>
+                        <td class="stack-row-value" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#0f172a;font-size:14px;font-weight:600;">
+                          {{ frappe.utils.format_time(start_time, "hh:mm a") if start_time else (start_time or "Check schedule") }}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td class="stack-row-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Delivery Mode</td>
+                        <td class="stack-row-value" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;">
+                          <span style="display:inline-block;background-color:#e0f2fe;color:#0284c7;font-size:12px;font-weight:700;padding:3px 10px;border-radius:9999px;">
+                            {{ medium or "Online Live" }}
+                          </span>
+                        </td>
+                      </tr>
+                      {% if evaluation %}
+                      <tr>
+                        <td class="stack-row-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Evaluation Type</td>
+                        <td class="stack-row-value" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#0f172a;font-size:14px;font-weight:600;">
+                          {{ evaluation }}
+                        </td>
+                      </tr>
+                      {% endif %}
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Preparation Checklist -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="background-color:#fffbeb;border-radius:10px;border-left:4px solid #f59e0b;margin-bottom:24px;">
+                <tr>
+                  <td style="padding:14px 18px;">
+                    <p style="color:#92400e;font-size:13px;line-height:1.55;margin:0;">
+                      💡 <strong>Quick Checklist:</strong> Ensure your workspace is set up, verify your audio/video devices, and plan to log in 5 minutes early to test your connection.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:20px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{ batch_url or get_lms_route('batch/' ~ name) }}" class="cta-btn"
+                      style="display:inline-block;background-color:#1d4ed8;background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 100%);color:#ffffff !important;text-decoration:none;font-size:15px;font-weight:700;padding:14px 34px;border-radius:10px;letter-spacing:0.2px;box-shadow:0 4px 12px rgba(37,99,235,0.25);-webkit-text-size-adjust:none;">
+                      👉 Go to Batch Dashboard &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Direct Route URL -->
+              <p style="text-align:center;color:#64748b;font-size:12px;margin:0 0 10px;line-height:1.4;">
+                Direct link: <a href="{{ batch_url or get_lms_route('batch/' ~ name) }}" style="color:#2563eb;font-weight:600;text-decoration:underline;word-break:break-all;">{{ batch_url or get_lms_route('batch/' ~ name) }}</a>
+              </p>
+
+              <p style="font-size:12.5px;color:#94a3b8;text-align:center;margin:18px 0 0 0;">
+                If you have questions before the session begins, reach out to your instructor or support team.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center" class="footer-cell" style="background-color:#0f172a;padding:24px 28px;text-align:center;">
+              <p style="color:#ffffff;font-size:14px;font-weight:600;margin:0 0 6px;">StrideNex</p>
+              <p style="color:#94a3b8;font-size:12px;margin:0 0 10px;line-height:1.5;">
+                Never stop learning 🌟 &bull; Keep building your future
+              </p>
+              <p style="color:#64748b;font-size:11px;margin:0;line-height:1.5;">
+                StrideNex LMS &bull; Automated reminder for your enrolled batch.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        <!--[if mso]>
+        </td></tr>
+        </table>
+        <![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

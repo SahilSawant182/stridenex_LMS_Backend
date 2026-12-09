@@ -1,73 +1,182 @@
 <!-- Item 46: Live Class Scheduled - Enrolled Student Calendar-worthy Notification -->
-<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>Live Class Scheduled!</title>
+  <style type="text/css">
+    body, table, td, a {
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
+    }
+    table, td {
+      mso-table-lspace: 0pt;
+      mso-table-rspace: 0pt;
+      border-collapse: collapse !important;
+    }
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .email-card {
+      width: 100% !important;
+      max-width: 600px !important;
+      margin: 0 auto !important;
+    }
+    @media only screen and (max-width: 600px) {
+      .outer-wrap { padding: 12px 8px !important; }
+      .email-card { width: 100% !important; max-width: 100% !important; border-radius: 12px !important; }
+      .header-cell { padding: 26px 18px !important; }
+      .header-title { font-size: 21px !important; line-height: 28px !important; }
+      .body-cell { padding: 22px 16px !important; }
+      .inner-cell { padding: 16px 14px !important; }
+      .footer-cell { padding: 22px 16px !important; }
+      .cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; padding: 14px 16px !important; }
+      .table-col-label { width: 38% !important; font-size: 13px !important; }
+      .table-col-val { width: 62% !important; font-size: 13px !important; text-align: right !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:#f1f5f9;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" align="center" style="width:100%;margin:0;padding:0;background-color:#f1f5f9;">
+    <tr>
+      <td align="center" valign="top" class="outer-wrap" style="padding:32px 16px;">
+        <!--[if mso]>
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" align="center">
+        <tr><td>
+        <![endif]-->
+        <table role="presentation" align="center" class="email-card" width="100%" cellspacing="0" cellpadding="0" border="0"
+          style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(15,23,42,0.06);">
 
-  <!-- Header -->
-  <div style="background: linear-gradient(135deg, #0369a1 0%, #0284c7 50%, #38bdf8 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
-    <div style="display:inline-block; background: rgba(255,255,255,0.2); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">📹</div>
-    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">Live Class Scheduled!</h1>
-    <p style="color: rgba(255,255,255,0.90); font-size: 14px; margin: 0;">Add this session to your calendar</p>
-  </div>
+          <!-- Top Brand Bar -->
+          <tr>
+            <td style="padding:16px 28px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:17px;font-weight:800;color:#0f0fbd;letter-spacing:-0.3px;">
+                    Stride<span style="color:#ff6b00;">Nex</span>
+                  </td>
+                  <td align="right" style="font-size:11px;font-weight:700;color:#0284c7;background:#e0f2fe;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:0.5px;">
+                    LIVE SESSION
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
 
-  <!-- Body -->
-  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
+          <!-- Header -->
+          <tr>
+            <td align="center" class="header-cell"
+              style="background-color:#0369a1;background:linear-gradient(135deg,#0369a1 0%,#0284c7 50%,#38bdf8 100%);padding:36px 32px;text-align:center;">
+              <div
+                style="display:inline-block;background:rgba(255,255,255,0.2);border-radius:50%;width:60px;height:60px;line-height:60px;font-size:30px;margin-bottom:14px;text-align:center;">
+                📹</div>
+              <h1 class="header-title" style="color:#ffffff;font-size:24px;font-weight:700;margin:0 0 8px;letter-spacing:-0.4px;line-height:1.3;">
+                Live Class Scheduled!
+              </h1>
+              <p style="color:rgba(255,255,255,0.92);font-size:14px;margin:0;line-height:1.4;">
+                Add this session to your calendar
+              </p>
+            </td>
+          </tr>
 
-    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ student_name }}</strong>,</p>
+          <!-- Body -->
+          <tr>
+            <td class="body-cell" style="padding:32px 30px;background-color:#ffffff;">
+              <p style="color:#1e293b;font-size:15px;margin:0 0 14px;font-weight:600;">
+                Hi <strong>{{ student_name }}</strong>,
+              </p>
 
-    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
-      A new interactive live class has been scheduled for your batch <strong style="color: #1e293b;">{{ batch_title }}</strong>. Here are your session details:
-    </p>
+              <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 22px;">
+                A new interactive live class has been scheduled for your batch <strong style="color:#1e293b;">{{ batch_title }}</strong>. Here are your session details:
+              </p>
 
-    <!-- Schedule Card -->
-    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #bae6fd; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(2,132,199,0.08);">
-      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #0284c7; text-transform: uppercase; margin-bottom: 12px;">🗓️ Session Details</div>
-      <table style="width: 100%; border-collapse: collapse;">
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Topic / Class</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 15px; font-weight: 700;">{{ class_title }}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Batch</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ batch_title }}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Date</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700; border-top: 1px solid #f1f5f9;">{{ date }}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Time</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700; border-top: 1px solid #f1f5f9;">{{ time }}</td>
-        </tr>
-        {% if duration %}
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Duration</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; border-top: 1px solid #f1f5f9;">{{ duration }} minutes</td>
-        </tr>
-        {% endif %}
-        {% if instructor_name %}
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Instructor / Host</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600; border-top: 1px solid #f1f5f9;">{{ instructor_name }}</td>
-        </tr>
-        {% endif %}
-      </table>
-    </div>
+              <!-- Schedule Card -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="background-color:#ffffff;border-radius:12px;border:1px solid #bae6fd;margin-bottom:24px;box-shadow:0 1px 4px rgba(2,132,199,0.08);overflow:hidden;">
+                <tr>
+                  <td class="inner-cell" style="padding:18px 20px;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:#0284c7;text-transform:uppercase;margin-bottom:12px;">
+                      🗓️ Session Details
+                    </div>
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;color:#64748b;font-size:13.5px;width:38%;">Topic / Class</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;color:#1e293b;font-size:14px;font-weight:700;word-break:break-word;">{{ class_title }}</td>
+                      </tr>
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Batch</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#1e293b;font-size:13.5px;font-weight:600;">{{ batch_title }}</td>
+                      </tr>
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Date</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#1e293b;font-size:13.5px;font-weight:700;">{{ date }}</td>
+                      </tr>
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Time</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#1e293b;font-size:13.5px;font-weight:700;">{{ time }}</td>
+                      </tr>
+                      {% if duration %}
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Duration</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#1e293b;font-size:13.5px;">{{ duration }} minutes</td>
+                      </tr>
+                      {% endif %}
+                      {% if instructor_name %}
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">Instructor / Host</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#1e293b;font-size:13.5px;font-weight:600;">{{ instructor_name }}</td>
+                      </tr>
+                      {% endif %}
+                    </table>
+                  </td>
+                </tr>
+              </table>
 
-    <!-- CTA Button -->
-    <div style="text-align: center; margin-bottom: 24px;">
-      <a href="{{ site_url }}{{ batch_link }}" style="display: inline-block; background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px;">
-        🔗 Open Batch & Join Class
-      </a>
-    </div>
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:20px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{ site_url }}{{ batch_link }}" class="cta-btn"
+                      style="display:inline-block;background-color:#0284c7;background:linear-gradient(135deg,#0369a1 0%,#0284c7 100%);color:#ffffff !important;text-decoration:none;font-size:15px;font-weight:700;padding:14px 34px;border-radius:10px;letter-spacing:0.2px;box-shadow:0 4px 12px rgba(2,132,199,0.25);-webkit-text-size-adjust:none;">
+                      🔗 Open Batch &amp; Join Class &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
 
-    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
-      Please arrive a few minutes early to test your audio and video setup.
-    </p>
-  </div>
+              <p style="color:#64748b;font-size:13px;text-align:center;margin:0;line-height:1.5;">
+                Please arrive a few minutes early to test your audio and video setup.
+              </p>
+            </td>
+          </tr>
 
-  <!-- Footer -->
-  <div style="background: #075985; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
-    <p style="color: rgba(255,255,255,0.7); font-size: 13px; margin: 0 0 8px;">See you in class! 🌟</p>
-    <p style="color: rgba(255,255,255,0.45); font-size: 12px; margin: 0;">{{ app_name }} &bull; <a href="{{ site_url }}" style="color: rgba(255,255,255,0.45); text-decoration: none;">{{ site_url }}</a></p>
-  </div>
+          <!-- Footer -->
+          <tr>
+            <td align="center" class="footer-cell" style="background-color:#0f172a;padding:24px 28px;text-align:center;">
+              <p style="color:#ffffff;font-size:14px;font-weight:600;margin:0 0 6px;">StrideNex</p>
+              <p style="color:#94a3b8;font-size:12px;margin:0 0 10px;line-height:1.5;">
+                See you in class! 🌟 • Keep building your future
+              </p>
+              <p style="color:#64748b;font-size:11px;margin:0;line-height:1.5;">
+                {{ app_name }} &bull; <a href="{{ site_url }}" style="color:#38bdf8;text-decoration:none;">{{ site_url }}</a>
+              </p>
+            </td>
+          </tr>
 
-</div>
+        </table>
+        <!--[if mso]>
+        </td></tr>
+        </table>
+        <![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

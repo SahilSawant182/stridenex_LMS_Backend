@@ -23,13 +23,13 @@ from lms.lms.utils import get_lms_route
 
 class LMSBatchEnrollment(Document):
 	def after_insert(self):
+		self.validate_course_enrollment()
 		send_confirmation_email(self)
 		from lms.lms.doctype.lms_live_class.lms_live_class import add_learner_to_live_classes
 
 		add_learner_to_live_classes(self.batch)
 		
 		self.notify_student_of_batch_enrollment()
-		self.notify_instructors_of_new_batch_enrollment()
 
 	def on_trash(self):
 		self.notify_instructors_of_dropout()
@@ -41,7 +41,8 @@ class LMSBatchEnrollment(Document):
 		self.validate_payment()
 		self.validate_self_enrollment()
 		self.validate_seat_availability()
-		self.validate_course_enrollment()
+		if not self.is_new():
+			self.validate_course_enrollment()
 
 	def validate_owner(self):
 		if self.owner == self.member:
@@ -136,6 +137,7 @@ class LMSBatchEnrollment(Document):
 				enrollment.course = course.course
 				enrollment.member = self.member
 				enrollment.enrollment_from_batch = self.batch
+				enrollment.flags.from_batch_enrollment = True
 				enrollment.save()
 
 
@@ -215,7 +217,7 @@ class LMSBatchEnrollment(Document):
 
 		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
 		batch_title = frappe.db.get_value("LMS Batch", self.batch, "title") or self.batch
-		link = get_lms_route(f"batches/{self.batch}")
+		link = get_lms_route(f"batches/{self.batch}#students")
 
 		notification = frappe._dict(
 			{
@@ -278,6 +280,34 @@ def send_mail(doc):
 		as_dict=1,
 	)
 
+	payment_data = None
+	if doc.payment:
+		payment_data = frappe.db.get_value(
+			"LMS Payment",
+			{
+				"name": doc.payment,
+				"member": doc.member,
+				"payment_for_document_type": "LMS Batch",
+				"payment_for_document": doc.batch,
+				"payment_received": 1,
+			},
+			["name", "amount", "currency", "payment_id", "creation"],
+			as_dict=True,
+		)
+	if not payment_data:
+		payment_data = frappe.db.get_value(
+			"LMS Payment",
+			{
+				"member": doc.member,
+				"payment_for_document_type": "LMS Batch",
+				"payment_for_document": doc.batch,
+				"payment_received": 1,
+			},
+			["name", "amount", "currency", "payment_id", "creation"],
+			as_dict=True,
+			order_by="creation desc",
+		)
+
 	subject = _("Enrollment Confirmation for {0}").format(batch.title)
 	template = "batch_confirmation"
 	custom_template = batch.confirmation_email_template or frappe.db.get_single_value(
@@ -291,6 +321,17 @@ def send_mail(doc):
 		"start_date": batch.start_date,
 		"medium": batch.medium,
 		"name": batch.name,
+		"site_url": frappe.utils.get_url(),
+		"batch_link": get_lms_route(f"batch/{batch.name}"),
+		"payment_received": bool(payment_data),
+		"amount": payment_data.amount if payment_data else None,
+		"currency": payment_data.currency if payment_data else None,
+		"payment_id": (
+			(payment_data.payment_id or payment_data.name) if payment_data else None
+		),
+		"payment_date": (
+			frappe.utils.format_date(payment_data.creation, "medium") if payment_data else None
+		),
 	}
 
 	if custom_template:
@@ -307,7 +348,7 @@ def send_mail(doc):
 			args=args,
 			header=[_(batch.title), "green"],
 			retry=3,
-			now=True,
+			now=not frappe.flags.in_test,
 		)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "LMS: Batch enrollment confirmation email failed")
@@ -585,4 +626,3 @@ def get_enrolled_students(batch=None, member=None, txt="", limit=20, start=0):
             "success": False,
             "message": str(e)
         }
-

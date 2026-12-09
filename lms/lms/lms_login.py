@@ -3,7 +3,6 @@
 
 import frappe 
 
-from frappe.utils.password import update_password
 import random
 import requests
 from urllib.parse import quote
@@ -107,6 +106,16 @@ def signup():
         # Create User
         # -----------------------------------
 
+        # Assign selected role plus learner roles (LMS Student and Student)
+        # before insert so creating the user does not trigger a later save.
+        roles_to_assign = [frappe_role]
+        if frappe_role in ["Instructor", "Mentor"]:
+            roles_to_assign.extend(["LMS Student", "Student"])
+        elif frappe_role == "Student":
+            roles_to_assign.append("LMS Student")
+        else:
+            roles_to_assign.append("LMS Student")
+
         user = frappe.get_doc({
             "doctype": "User",
             "email": email,
@@ -120,24 +129,11 @@ def signup():
         })
        
 
-
         user.flags.no_welcome_mail = True
         user.is_onboarded = False
+        user.append_roles(*list(dict.fromkeys(roles_to_assign)))
 
         user.insert(ignore_permissions=True)
-        update_password(user.name, password)
-
-        # Assign selected role plus learner roles (LMS Student and Student)
-        # so instructors/mentors can also enroll and learn as students
-        roles_to_assign = [frappe_role]
-        if frappe_role in ["Instructor", "Mentor"]:
-            roles_to_assign.extend(["LMS Student", "Student"])
-        elif frappe_role == "Student":
-            roles_to_assign.append("LMS Student")
-        else:
-            roles_to_assign.append("LMS Student")
-
-        user.add_roles(*list(dict.fromkeys(roles_to_assign)))
 
         # -----------------------------------
         # Send Welcome Email Notification
@@ -592,43 +588,13 @@ def send_email_otp(email=None):
             })
             doc.insert(ignore_permissions=True)
 
-        # Clean HTML body without indentation issues
-        html_message = f"""
-        <html>
-        <body style="font-family: Arial, sans-serif; color: #333;">
-            <p>Hello,</p>
-
-            <p>Your One-Time Password (OTP) for Stridenex login is:</p>
-
-            <div style="
-                font-size: 28px;
-                font-weight: bold;
-                letter-spacing: 4px;
-                margin: 20px 0;
-            ">
-                {otp}
-            </div>
-
-            <p>This OTP will expire in 5 minutes.</p>
-
-            <p>If you did not request this OTP, please ignore this email.</p>
-
-            <hr>
-
-            <p>
-                Regards,<br>
-                Stridenex Team
-            </p>
-        </body>
-        </html>
-        """
-
         frappe.sendmail(
-            recipients=[email],
-            subject="Stridenex Verification",
-            message=html_message,
+            recipients=email,
+            subject=_("Your Stridenex verification code"),
+            template="email_otp",
+            args={"otp": otp, "expiry_minutes": 10, "app_name": "Stridenex LMS"},
             now=True,
-            header=["Stridenex Verification", "green"]
+            header=[_("Your Stridenex verification code"), "blue"],
         )
         frappe.db.commit()
 
@@ -682,4 +648,3 @@ def validate_email_otp(email=None, otp=None):
     #     frappe.db.commit()
 
     return gen_response(200, "Email verified successfully", {"success": True})
-

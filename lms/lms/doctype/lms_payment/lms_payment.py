@@ -3,6 +3,7 @@
 
 import frappe
 from frappe import _
+from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
 from frappe.email.doctype.email_template.email_template import get_email_template
 from frappe.model.document import Document
 from frappe.utils import add_days, flt, nowdate
@@ -90,16 +91,25 @@ def send_payment_reminder():
 			"payment_for_document",
 			"payment_for_document_type",
 			"billing_name",
+			"amount",
+			"currency",
 		],
+		order_by="creation desc",
 	)
 
+	seen = set()
 	for payment in incomplete_payments:
+		key = (payment.member, payment.payment_for_document_type, payment.payment_for_document)
+		if key in seen:
+			continue
+
 		if has_paid_later(payment):
 			continue
 
 		if is_batch_sold_out(payment):
 			continue
 
+		seen.add(key)
 		send_mail(payment)
 
 
@@ -113,6 +123,9 @@ def allowed_payment_types():
 
 	if send_course_reminders:
 		allowed_types.append("LMS Course")
+
+	if not allowed_types:
+		allowed_types = ["LMS Batch", "LMS Course"]
 
 	return allowed_types
 
@@ -141,21 +154,36 @@ def is_batch_sold_out(payment):
 
 
 def send_mail(payment):
-	subject = _("Complete Your Enrollment - Don't miss out!")
 	template = "payment_reminder"
+	content = None
 	custom_template = frappe.db.get_single_value("LMS Settings", "payment_reminder_template")
+	brand_name = (
+		frappe.db.get_single_value("Website Settings", "app_name")
+		or "Stridenex-LMS"
+	)
+	item_title = (
+		frappe.db.get_value(
+			payment.payment_for_document_type, payment.payment_for_document, "title"
+		)
+		or payment.payment_for_document
+	)
+	subject = _("Enrollment Summary for {0}").format(item_title)
+	item_type = payment.payment_for_document_type.split(" ")[-1].lower()
+	item_link = (
+		f"{get_frontend_url()}/lms/course/{payment.payment_for_document}"
+		if payment.payment_for_document_type == "LMS Course"
+		else f"{get_frontend_url()}/lms/batch/{payment.payment_for_document}"
+	)
 
 	args = {
-		"billing_name": payment.billing_name,
-		"type": payment.payment_for_document_type.split(" ")[-1].lower(),
-		"title": frappe.db.get_value(
-			payment.payment_for_document_type, payment.payment_for_document, "title"
-		),
-		"link": (
-			f"{get_frontend_url()}/course/{payment.payment_for_document}"
-			if payment.payment_for_document_type == "LMS Course"
-			else f"{get_frontend_url()}/batch/{payment.payment_for_document}"
-		),
+		"billing_name": payment.billing_name or payment.member,
+		"type": item_type,
+		"title": item_title,
+		"amount": payment.get("amount"),
+		"currency": payment.get("currency") or "INR",
+		"payment_name": payment.get("name"),
+		"brand_name": brand_name,
+		"link": item_link,
 	}
 
 	if custom_template:
@@ -163,24 +191,36 @@ def send_mail(payment):
 		subject = email_template.get("subject")
 		content = email_template.get("message")
 
-	instructors = frappe.get_all(
-		"Course Instructor",
-		{
-			"parenttype": payment.payment_for_document_type,
-			"parent": payment.payment_for_document,
-		},
-		pluck="instructor",
-	)
+	try:
+		notification = frappe._dict(
+			{
+				"subject": _("⏳ Complete your enrollment in {0}").format(
+					frappe.bold(item_title)
+				),
+				"email_content": _(
+					"You started enrolling in the {0} '{1}' but didn't complete your payment."
+				).format(item_type, item_title),
+				"document_type": payment.payment_for_document_type,
+				"document_name": payment.payment_for_document,
+				"from_user": "Administrator",
+				"type": "Alert",
+				"link": item_link,
+			}
+		)
+		make_notification_logs(notification, [payment.member])
+	except Exception:
+		frappe.log_error(
+			frappe.get_traceback(), "LMS: Payment reminder in-app notification failed"
+		)
 
 	try:
 		frappe.sendmail(
 			recipients=payment.member,
-			cc=instructors,
 			subject=subject,
 			template=template if not custom_template else None,
 			content=content if custom_template else None,
 			args=args,
-			header=[subject, "green"],
+			header=[_(item_title), "blue"],
 			retry=3,
 			now=True,
 		)

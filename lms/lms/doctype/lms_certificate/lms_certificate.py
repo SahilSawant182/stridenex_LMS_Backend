@@ -1,6 +1,8 @@
 # Copyright (c) 2021, FOSS United and contributors
 # For license information, please see license.txt
 
+from urllib.parse import quote
+
 import frappe
 from frappe import _
 from frappe.email.doctype.email_template.email_template import get_email_template
@@ -56,14 +58,27 @@ class LMSCertificate(Document):
 			self.send_mail()
 
 	def send_mail(self):
-		subject = _("Congratulations on getting certified!")
+		subject = _("Your certificate is ready!")
 		template = "certification"
 		custom_template = frappe.db.get_single_value("LMS Settings", "certification_template")
+		certificate_title = (
+			frappe.db.get_value("LMS Course", self.course, "title")
+			if self.course
+			else frappe.db.get_value("LMS Batch", self.batch_name, "title")
+		)
+		certificate_url = frappe.utils.get_url(
+			"api/method/frappe.utils.print_format.download_pdf"
+			f"?doctype=LMS+Certificate&name={quote(self.name, safe='')}"
+			f"&format={quote(self.template, safe='')}"
+		)
 
 		args = {
-			"member_name": self.member_name,
+			"member_name": self.member_name
+			or frappe.db.get_value("User", self.member, "full_name")
+			or self.member,
 			"course_name": self.course,
-			"course_title": frappe.db.get_value("LMS Course", self.course, "title"),
+			"course_title": certificate_title,
+			"certificate_url": certificate_url,
 			"name": self.name,
 			"template": self.template,
 		}
@@ -142,7 +157,7 @@ class LMSCertificate(Document):
 				},
 				fields=["name", "course", "course_title"],
 			)
-			if len(course_duplicates):
+			if len(course_duplicates)>=2:
 				full_name = frappe.db.get_value("User", self.member, "full_name")
 				frappe.throw(
 					_("{0} is already certified for the course {1}").format(
@@ -161,7 +176,7 @@ class LMSCertificate(Document):
 				},
 				fields=["name", "batch_name", "batch_title"],
 			)
-			if len(batch_duplicates):
+			if len(batch_duplicates)>=2:
 				full_name = frappe.db.get_value("User", self.member, "full_name")
 				frappe.throw(
 					_("{0} is already certified for the batch {1}").format(
@@ -396,8 +411,6 @@ def create_student_certificate(course: str):
 def get_student_certificate(course=None, student=None):
     try:
         filters = {}
-
-        # Default to logged-in student
         if not student:
             student = frappe.session.user
 

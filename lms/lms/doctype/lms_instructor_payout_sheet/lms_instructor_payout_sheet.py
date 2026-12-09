@@ -71,7 +71,7 @@ class LMSInstructorPayoutSheet(Document):
         from lms.lms.utils import get_frontend_url
         site_url = get_frontend_url()
         app_name = "Stridenex-LMS"
-        payout_link = "/instructor/payouts"
+        payout_link = "/lms/sales-earnings?tab=payouts"
         start_date = getattr(self, "start_date", None) or frappe.utils.nowdate()
         end_date = getattr(self, "end_date", None) or frappe.utils.nowdate()
         period_str = f"{frappe.utils.format_date(start_date, 'medium')} - {frappe.utils.format_date(end_date, 'medium')}"
@@ -145,7 +145,7 @@ class LMSInstructorPayoutSheet(Document):
                     subject=subject,
                     template="instructor_payout_generated",
                     args=args,
-                    header=[subject, "teal"],
+                    header=None,
                     retry=3,
                     now=True,
                 )

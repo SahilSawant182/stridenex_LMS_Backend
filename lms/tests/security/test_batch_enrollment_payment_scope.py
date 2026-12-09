@@ -112,3 +112,86 @@ class TestBatchEnrollmentPaymentScope(BaseTestUtils):
 		doc = self._enroll(self.student.email)
 		self.assertTrue(self._enrolled(doc.member))
 		self.assertTrue(doc.payment)
+
+	def test_free_batch_with_paid_course_allows_student_enrollment(self):
+		"""A student enrolling in a free batch containing a combination of free and
+		paid courses should automatically be enrolled in all batch courses without
+		requiring separate course payments."""
+		suffix = frappe.generate_hash(length=6)
+		free_course = self._create_course(f"Free Course {suffix}", self.tagged_instructor.email)
+		paid_course = self._create_course(f"Paid Course {suffix}", self.tagged_instructor.email)
+		frappe.db.set_value("LMS Course", paid_course.name, {"paid_course": 1, "course_price": 500, "currency": "INR"})
+
+		free_batch = self._create_batch(
+			course=free_course.name,
+			instructor=self.tagged_instructor.email,
+			title=f"Free Cohort Batch {suffix}",
+			evaluator=self.tagged_evaluator.email,
+		)
+		free_batch.paid_batch = 0
+		free_batch.allow_self_enrollment = 1
+		# Add the paid course as a second course in this batch
+		free_batch.append("courses", {"course": paid_course.name})
+		free_batch.save()
+
+		frappe.set_user(self.student.email)
+		doc = frappe.new_doc("LMS Batch Enrollment")
+		doc.update({"member": self.student.email, "batch": free_batch.name})
+		doc.insert()
+		frappe.set_user("Administrator")
+
+		self.assertTrue(frappe.db.exists("LMS Batch Enrollment", {"batch": free_batch.name, "member": self.student.email}))
+		self.assertTrue(frappe.db.exists("LMS Enrollment", {"course": free_course.name, "member": self.student.email}))
+		self.assertTrue(frappe.db.exists("LMS Enrollment", {"course": paid_course.name, "member": self.student.email}))
+
+	def test_free_batch_with_disabled_self_learning_allows_student_enrollment(self):
+		"""Cohort batch learners should not be blocked by disable_self_learning."""
+		suffix = frappe.generate_hash(length=6)
+		cohort_course = self._create_course(f"Cohort Course {suffix}", self.tagged_instructor.email)
+		frappe.db.set_value("LMS Course", cohort_course.name, {"disable_self_learning": 1})
+
+		cohort_batch = self._create_batch(
+			course=cohort_course.name,
+			instructor=self.tagged_instructor.email,
+			title=f"Cohort Only Batch {suffix}",
+			evaluator=self.tagged_evaluator.email,
+		)
+		frappe.db.set_value("LMS Batch", cohort_batch.name, {"paid_batch": 0, "allow_self_enrollment": 1})
+
+		frappe.set_user(self.other_student.email)
+		doc = frappe.new_doc("LMS Batch Enrollment")
+		doc.update({"member": self.other_student.email, "batch": cohort_batch.name})
+		doc.insert()
+		frappe.set_user("Administrator")
+
+		self.assertTrue(frappe.db.exists("LMS Batch Enrollment", {"batch": cohort_batch.name, "member": self.other_student.email}))
+		self.assertTrue(frappe.db.exists("LMS Enrollment", {"course": cohort_course.name, "member": self.other_student.email}))
+
+	def test_direct_course_enrollment_cannot_spoof_batch_enrollment(self):
+		"""A user cannot bypass course payment by fabricating enrollment_from_batch without
+		being enrolled in that batch."""
+		suffix = frappe.generate_hash(length=6)
+		paid_course = self._create_course(f"Spoof Protected Course {suffix}", self.tagged_instructor.email)
+		frappe.db.set_value("LMS Course", paid_course.name, {"paid_course": 1, "course_price": 500, "currency": "INR"})
+
+		free_batch = self._create_batch(
+			course=paid_course.name,
+			instructor=self.tagged_instructor.email,
+			title=f"Spoof Test Batch {suffix}",
+			evaluator=self.tagged_evaluator.email,
+		)
+
+		frappe.set_user(self.student.email)
+		enrollment = frappe.new_doc("LMS Enrollment")
+		enrollment.update(
+			{
+				"course": paid_course.name,
+				"member": self.student.email,
+				"enrollment_from_batch": free_batch.name,
+			}
+		)
+		with self.assertRaises(frappe.ValidationError):
+			enrollment.insert()
+		frappe.set_user("Administrator")
+
+		self.assertFalse(frappe.db.exists("LMS Enrollment", {"course": paid_course.name, "member": self.student.email}))

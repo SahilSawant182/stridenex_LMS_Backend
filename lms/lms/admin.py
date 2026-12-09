@@ -59,8 +59,6 @@ def get_student_instructor_users(role=None, limit=20, start=0):
             "message": "Failed to fetch users"
         }
 
-import frappe
-
 @frappe.whitelist(allow_guest=True)
 def get_lms_course_list(
     status="All",
@@ -79,10 +77,8 @@ def get_lms_course_list(
         # Published / Unpublished
         if status == "Published":
             filters["published"] = 1
-
         elif status == "Unpublished":
             filters["published"] = 0
-
         elif status != "All":
             return {
                 "status": "error",
@@ -92,10 +88,8 @@ def get_lms_course_list(
         # Paid / Unpaid
         if payment == "Paid":
             filters["paid_certificate"] = 1
-
         elif payment == "Unpaid":
             filters["paid_certificate"] = 0
-
         elif payment != "All":
             return {
                 "status": "error",
@@ -129,6 +123,32 @@ def get_lms_course_list(
             page_length=limit
         )
 
+        # Add enrollment count and completion rate
+        for course in courses:
+
+            enrollment_count = frappe.db.count(
+                "LMS Enrollment",
+                {
+                    "course": course.name
+                }
+            )
+
+            completed_count = frappe.db.count(
+                "LMS Enrollment",
+                {
+                    "course": course.name,
+                    "progress": 100
+                }
+            )
+
+            completion_rate = (
+                round((completed_count / enrollment_count) * 100, 2)
+                if enrollment_count else 0
+            )
+
+            course["enrollment_count"] = enrollment_count
+            course["completion_rate"] = completion_rate
+
         total = frappe.db.count("LMS Course", filters=filters)
 
         return {
@@ -140,16 +160,16 @@ def get_lms_course_list(
             "data": courses
         }
 
-    except Exception as e:
+    except Exception:
         frappe.log_error(
             frappe.get_traceback(),
-            "Get LMS Course List"
+            "LMS Course List API Error"
         )
-
         return {
             "status": "error",
-            "message": str(e)
+            "message": "Failed to fetch LMS courses"
         }
+
 
 import frappe
 
@@ -314,12 +334,12 @@ def get_student_enrolled_courses(
                 "message": "Student does not exist"
             }
 
-        # Prevent students from viewing another student's enrollments
-        if (
-            student != frappe.session.user
-            and not frappe.has_role("System Manager")
-        ):
-            frappe.throw("You are not permitted to view this student's courses")
+        # # Prevent students from viewing another student's enrollments
+        # if (
+        #     student != frappe.session.user
+        #     and not frappe.has_role("System Manager")
+        # ):
+        #     frappe.throw("You are not permitted to view this student's courses")
 
         # Check DocTypes
         if not frappe.db.exists("DocType", "LMS Enrollment"):

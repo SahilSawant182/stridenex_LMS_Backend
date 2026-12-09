@@ -1,28 +1,172 @@
-<div>
-	<p>{{ _(\"Hi {0},\").format(student_name) }}</p>
-	<br>
-	<p>
-		{{ _(\"Congratulations! You have been awarded the\") }}
-		<strong>{{ badge_title }}</strong> {{ _(\"badge!\") }}
-	</p>
-	<br>
-	{% if badge_image %}
-	<p style="text-align: center; margin: 20px 0;">
-		<img src="{{ badge_image }}" alt="{{ badge_title }}" style="max-width: 150px; max-height: 150px;" />
-	</p>
-	{% endif %}
-	<br>
-	{% if badge_description %}
-	<p><strong>{{ _(\"About this badge:\") }}</strong> {{ badge_description }}</p>
-	<br>
-	{% endif %}
-	<p>{{ _(\"Keep up the great work and continue your learning journey!\") }}</p>
-	<br>
-	<p>{{ _(\"View your profile to see all your earned badges:\") }}</p>
-	<p style="margin: 15px 0px;">
-		<a href="{{ profile_link }}" rel="nofollow" class="btn btn-primary">{{ _(\"View My Profile\") }}</a>
-	</p>
-	<br>
-	<p>{{ _(\"Thanks and Regards\") }},</p>
-	<p>{{ app_name }}</p>
-</div>
+<!-- Badge Awarded Notification -->
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>Badge Awarded!</title>
+  <style type="text/css">
+    body, table, td, a {
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
+    }
+    table, td {
+      mso-table-lspace: 0pt;
+      mso-table-rspace: 0pt;
+      border-collapse: collapse !important;
+    }
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .email-card {
+      width: 100% !important;
+      max-width: 600px !important;
+      margin: 0 auto !important;
+    }
+    @media only screen and (max-width: 600px) {
+      .outer-wrap { padding: 12px 8px !important; }
+      .email-card { width: 100% !important; max-width: 100% !important; border-radius: 12px !important; }
+      .header-cell { padding: 26px 18px !important; }
+      .header-title { font-size: 21px !important; line-height: 28px !important; }
+      .body-cell { padding: 22px 16px !important; }
+      .inner-cell { padding: 16px 14px !important; }
+      .footer-cell { padding: 22px 16px !important; }
+      .cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; padding: 14px 16px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:#f1f5f9;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" align="center" style="width:100%;margin:0;padding:0;background-color:#f1f5f9;">
+    <tr>
+      <td align="center" valign="top" class="outer-wrap" style="padding:32px 16px;">
+        <!--[if mso]>
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" align="center">
+        <tr><td>
+        <![endif]-->
+        <table role="presentation" align="center" class="email-card" width="100%" cellspacing="0" cellpadding="0" border="0"
+          style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(15,23,42,0.06);">
+
+          <!-- Top Brand Bar -->
+          <tr>
+            <td style="padding:16px 28px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:17px;font-weight:800;color:#0f0fbd;letter-spacing:-0.3px;">
+                    Stride<span style="color:#ff6b00;">Nex</span>
+                  </td>
+                  <td align="right" style="font-size:11px;font-weight:700;color:#d97706;background:#fef3c7;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:0.5px;">
+                    BADGE EARNED
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td align="center" class="header-cell"
+              style="background-color:#d97706;background:linear-gradient(135deg,#b45309 0%,#d97706 50%,#f59e0b 100%);padding:36px 32px;text-align:center;">
+              <div
+                style="display:inline-block;background:rgba(255,255,255,0.22);border-radius:50%;width:64px;height:64px;line-height:64px;font-size:32px;margin-bottom:14px;text-align:center;">
+                🏅</div>
+              <h1 class="header-title" style="color:#ffffff;font-size:24px;font-weight:700;margin:0 0 8px;letter-spacing:-0.4px;line-height:1.3;">
+                Badge Awarded!
+              </h1>
+              <p style="color:rgba(255,255,255,0.92);font-size:14px;margin:0;line-height:1.4;">
+                Congratulations on your new milestone
+              </p>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td class="body-cell" style="padding:32px 30px;background-color:#ffffff;">
+              <p style="color:#1e293b;font-size:15px;margin:0 0 14px;font-weight:600;">
+                {{ _("Hi {0},").format(student_name) }}
+              </p>
+
+              <p style="color:#475569;font-size:14.5px;line-height:1.6;margin:0 0 20px;">
+                {{ _("Congratulations! You have been awarded the") }}
+                <strong style="color:#b45309;">{{ badge_title }}</strong> {{ _("badge!") }}
+              </p>
+
+              {% if badge_image %}
+              <div style="text-align:center;margin:22px 0;">
+                <img src="{{ badge_image }}" alt="{{ badge_title }}" style="max-width:140px;max-height:140px;border-radius:12px;box-shadow:0 4px 14px rgba(217,119,6,0.15);" />
+              </div>
+              {% endif %}
+
+              {% if badge_description %}
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="background-color:#fefce8;border-radius:12px;border:1px solid #fef08a;margin-bottom:22px;">
+                <tr>
+                  <td class="inner-cell" style="padding:16px 20px;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:#a16207;text-transform:uppercase;margin-bottom:6px;">
+                      {{ _("About this badge:") }}
+                    </div>
+                    <p style="color:#713f12;font-size:13.5px;line-height:1.5;margin:0;">
+                      {{ badge_description }}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+              {% endif %}
+
+              <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 16px;">
+                {{ _("Keep up the great work and continue your learning journey!") }}
+              </p>
+
+              <p style="color:#64748b;font-size:13.5px;line-height:1.5;margin:0 0 20px;">
+                {{ _("View your profile to see all your earned badges:") }}
+              </p>
+
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:24px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{ profile_link }}" rel="nofollow" class="cta-btn"
+                      style="display:inline-block;background-color:#d97706;background:linear-gradient(135deg,#b45309 0%,#d97706 100%);color:#ffffff !important;text-decoration:none;font-size:15px;font-weight:700;padding:14px 34px;border-radius:10px;letter-spacing:0.2px;box-shadow:0 4px 12px rgba(217,119,6,0.25);-webkit-text-size-adjust:none;">
+                      {{ _("View My Profile") }} &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="color:#64748b;font-size:13px;margin:0 0 4px;line-height:1.5;">
+                {{ _("Thanks and Regards") }},
+              </p>
+              <p style="color:#1e293b;font-size:13px;font-weight:600;margin:0;line-height:1.5;">
+                {{ app_name }}
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center" class="footer-cell" style="background-color:#0f172a;padding:24px 28px;text-align:center;">
+              <p style="color:#ffffff;font-size:14px;font-weight:600;margin:0 0 6px;">StrideNex</p>
+              <p style="color:#94a3b8;font-size:12px;margin:0 0 10px;line-height:1.5;">
+                Celebrate every milestone 🏆 • Learn and grow every day
+              </p>
+              <p style="color:#64748b;font-size:11px;margin:0;line-height:1.5;">
+                {{ app_name }} &bull; <a href="{{ site_url }}" style="color:#38bdf8;text-decoration:none;">{{ site_url }}</a>
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        <!--[if mso]>
+        </td></tr>
+        </table>
+        <![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

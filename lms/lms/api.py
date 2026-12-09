@@ -2293,7 +2293,17 @@ def get_notifications(filters: dict = None):
 	notifications = frappe.get_all(
 		"Notification Log",
 		filters=query_filters,
-		fields=["name", "subject", "from_user", "link", "read", "creation", "type"],
+		fields=[
+			"name",
+			"subject",
+			"email_content",
+			"document_type",
+			"from_user",
+			"link",
+			"read",
+			"creation",
+			"type",
+		],
 		order_by="creation desc",
 		limit_page_length=50,
 	)
@@ -4065,4 +4075,3 @@ def get_my_notes(course: str = None) -> dict:
 	)
 
 	return {"success": True, "notes": notes}
-

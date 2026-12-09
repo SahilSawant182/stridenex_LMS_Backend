@@ -1389,13 +1389,14 @@ def get_quiz(name):
 def get_quizzes(course=None,user=None):
 
     try:
+        filters = {}
         
         if user:
             filters = {
                 "owner": user
             }
         
-        filters = {}
+        
 
         if course:
             filters["course"] = course
@@ -5373,20 +5374,22 @@ def get_course_progress(
     member_name=None,
     status=None,
     lesson=None,
+    lesson_owner=None,
     chapter=None,
     course=None,
     is_scorm_chapter=None,
     limit=20,
-    start=0
+    start=0,
+    user=None
 ):
     try:
-        # ------------------------------------------------
-        # Filters
-        # ------------------------------------------------
         filters = {}
 
         if name:
             filters["name"] = name
+
+        if user:
+            filters["owner"] = user
 
         if member:
             filters["member"] = member
@@ -5409,9 +5412,6 @@ def get_course_progress(
         if is_scorm_chapter is not None:
             filters["is_scorm_chapter"] = is_scorm_chapter
 
-        # ------------------------------------------------
-        # Validate pagination
-        # ------------------------------------------------
         limit = int(limit)
         start = int(start)
 
@@ -5421,41 +5421,84 @@ def get_course_progress(
         if start < 0:
             start = 0
 
-        # ------------------------------------------------
-        # Fetch records
-        # ------------------------------------------------
-        records = frappe.get_all(
-            "LMS Course Progress",
-            filters=filters,
-            fields=[
-                "name",
-                "member",
-                "member_name",
-                "status",
-                "lesson",
-                "chapter",
-                "course",
-                "is_scorm_chapter",
-                "scorm_content",
-                "creation",
-                "modified"
-            ],
-            order_by="modified desc",
-            limit_start=start,
-            limit_page_length=limit
-        )
+        # Fetch progress records
+        if lesson_owner:
+            records = frappe.db.sql("""
+                SELECT
+                    cp.name,
+                    cp.member,
+                    cp.member_name,
+                    cp.status,
+                    cp.lesson,
+                    cp.chapter,
+                    cp.course,
+                    cp.is_scorm_chapter,
+                    cp.scorm_content,
+                    cp.creation,
+                    cp.modified,
+                    cp.owner
+                FROM `tabLMS Course Progress` cp
+                INNER JOIN `tabLMS Lesson` l
+                    ON l.name = cp.lesson
+                WHERE
+                    l.owner = %(lesson_owner)s
+                    AND cp.name IN (
+                        SELECT name
+                        FROM `tabLMS Course Progress`
+                    )
+                ORDER BY cp.modified DESC
+                LIMIT %(start)s, %(limit)s
+            """, {
+                "lesson_owner": lesson_owner,
+                "start": start,
+                "limit": limit
+            }, as_dict=True)
 
-        # ------------------------------------------------
-        # Total records
-        # ------------------------------------------------
-        total = frappe.db.count(
-            "LMS Course Progress",
-            filters=filters
-        )
+            # Apply remaining filters
+            records = [
+                r for r in records
+                if all(
+                    r.get(key) == value
+                    for key, value in filters.items()
+                )
+            ]
 
-        # ------------------------------------------------
-        # Response
-        # ------------------------------------------------
+            total = frappe.db.sql("""
+                SELECT COUNT(*)
+                FROM `tabLMS Course Progress` cp
+                INNER JOIN `tabLMS Lesson` l
+                    ON l.name = cp.lesson
+                WHERE l.owner = %s
+            """, lesson_owner)[0][0]
+
+        else:
+            records = frappe.get_all(
+                "LMS Course Progress",
+                filters=filters,
+                fields=[
+                    "name",
+                    "member",
+                    "member_name",
+                    "status",
+                    "lesson",
+                    "chapter",
+                    "course",
+                    "is_scorm_chapter",
+                    "scorm_content",
+                    "creation",
+                    "modified",
+                    "owner"
+                ],
+                order_by="modified desc",
+                limit_start=start,
+                limit_page_length=limit
+            )
+
+            total = frappe.db.count(
+                "LMS Course Progress",
+                filters=filters
+            )
+
         return {
             "status": 200,
             "message": "Course progress list fetched successfully",
@@ -5468,7 +5511,6 @@ def get_course_progress(
         }
 
     except Exception as e:
-
         frappe.log_error(
             frappe.get_traceback(),
             "Get LMS Course Progress List"
@@ -5481,6 +5523,7 @@ def get_course_progress(
             "message": str(e),
             "data": None
         }
+
 
 @frappe.whitelist(allow_guest=True)
 @rate_limit(limit=500, seconds=60 * 60)
@@ -5509,6 +5552,7 @@ def get_course_completion_data():
 		{"label": "Completed", "value": completed},
 		{"label": "In Progress", "value": all_membership - completed},
 	]
+
 @frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=500, seconds=60 * 60)
 def get_course_details(course: str):

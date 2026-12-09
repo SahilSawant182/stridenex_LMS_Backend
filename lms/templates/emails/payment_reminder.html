@@ -1,25 +1,188 @@
-<div>
-    <p>{{ _('Hi') }} {{ billing_name }},</p>
-    <br>
-    <p>{{ _('We noticed that you started enrolling in the') }} {{ type }} {{ title }} {{ _('but didn’t complete your payment') }}.</p>
-    <br>
-    <p>
-        {{ _("We have a limited number of seats, and they won't be available for long!")}}
-    </p>
-    <br>
-    <p>
-        {{ _("Don’t miss this opportunity to enhance your skills. Click below to complete your enrollment") }}:
-    </p>
-    <br>
-    <p>
-        <a href="{{ link }}">👉 {{ _("Complete Your Enrollment") }}</a>
-    </p>
-    <br>
-    <p>
-        {{ _("If you have any questions or need assistance, feel free to reach out to our support team.") }}
-    </p>
-    <br>
-    <p>
-        {{ _("Looking forward to seeing you enrolled!") }}
-    </p>
+<!-- Payment Reminder - Enrollment Confirmation Pending -->
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+	{{ _("Your enrollment in") }} {{ title }} {{ _("is awaiting confirmation. View your enrollment details.") }}
 </div>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>Enrollment Pending Confirmation</title>
+  <style type="text/css">
+    body, table, td, a {
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
+    }
+    table, td {
+      mso-table-lspace: 0pt;
+      mso-table-rspace: 0pt;
+      border-collapse: collapse !important;
+    }
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .email-card {
+      width: 100% !important;
+      max-width: 600px !important;
+      margin: 0 auto !important;
+    }
+    @media only screen and (max-width: 600px) {
+      .outer-wrap { padding: 12px 8px !important; }
+      .email-card { width: 100% !important; max-width: 100% !important; border-radius: 12px !important; }
+      .header-cell { padding: 26px 18px !important; }
+      .header-title { font-size: 21px !important; line-height: 28px !important; }
+      .body-cell { padding: 22px 16px !important; }
+      .inner-cell { padding: 16px 14px !important; }
+      .footer-cell { padding: 22px 16px !important; }
+      .cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; padding: 14px 16px !important; }
+      .table-col-label { width: 42% !important; font-size: 13px !important; }
+      .table-col-val { width: 58% !important; font-size: 13px !important; text-align: right !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:#f1f5f9;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" align="center" style="width:100%;margin:0;padding:0;background-color:#f1f5f9;">
+    <tr>
+      <td align="center" valign="top" class="outer-wrap" style="padding:32px 16px;">
+        <!--[if mso]>
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" align="center">
+        <tr><td>
+        <![endif]-->
+        <table role="presentation" align="center" class="email-card" width="100%" cellspacing="0" cellpadding="0" border="0"
+          style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(15,23,42,0.06);">
+
+          <!-- Top Brand Bar -->
+          <tr>
+            <td style="padding:16px 28px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:17px;font-weight:800;color:#0f0fbd;letter-spacing:-0.3px;">
+                    Stride<span style="color:#ff6b00;">Nex</span>
+                  </td>
+                  <td align="right" style="font-size:11px;font-weight:700;color:#d97706;background:#fef3c7;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:0.5px;">
+                    {{ _("Pending Confirmation") }}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td align="center" class="header-cell"
+              style="background-color:#1e3a8a;background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 50%,#3b82f6 100%);padding:36px 32px;text-align:center;">
+              <div
+                style="display:inline-block;background:rgba(255,255,255,0.18);border-radius:50%;width:60px;height:60px;line-height:60px;font-size:30px;margin-bottom:14px;text-align:center;">
+                💳</div>
+              <h1 class="header-title" style="color:#ffffff;font-size:24px;font-weight:700;margin:0 0 8px;letter-spacing:-0.4px;line-height:1.3;">
+                {{ _("Your enrollment is in progress") }}
+              </h1>
+              <p style="color:rgba(255,255,255,0.88);font-size:14px;margin:0;line-height:1.4;">
+                {{ _("Review your selected learning program details below.") }}
+              </p>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td class="body-cell" style="padding:32px 30px;background-color:#ffffff;">
+              <p style="color:#1e293b;font-size:15px;margin:0 0 14px;font-weight:600;">
+                {{ _("Hello") }} <strong>{{ billing_name }}</strong>,
+              </p>
+
+              <p style="color:#475569;font-size:14.5px;line-height:1.6;margin:0 0 22px;">
+                {{ _("Thank you for your interest in") }} <strong style="color:#1e293b;">{{ title }}</strong>. {{ _("Your enrollment registration has been saved and is awaiting confirmation:") }}
+              </p>
+
+              <!-- Program Details Card -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="background-color:#ffffff;border-radius:12px;border:1px solid #bfdbfe;margin-bottom:24px;box-shadow:0 1px 4px rgba(37,99,235,0.08);overflow:hidden;">
+                <tr>
+                  <td class="inner-cell" style="padding:18px 20px;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:#2563eb;text-transform:uppercase;margin-bottom:12px;">
+                      📋 Enrollment Details
+                    </div>
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;color:#64748b;font-size:13.5px;width:38%;">{{ _("Program") }}</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;color:#1e293b;font-size:14px;font-weight:700;word-break:break-word;">{{ title }}</td>
+                      </tr>
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">{{ _("Program Type") }}</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#1e293b;font-size:13.5px;font-weight:600;text-transform:capitalize;">{{ type or "Course" }}</td>
+                      </tr>
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">{{ _("Enrollment Status") }}</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;">
+                          <span style="background:#fef3c7;color:#b45309;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;">{{ _("Pending Confirmation") }}</span>
+                        </td>
+                      </tr>
+                      {% if amount %}
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">{{ _("Course Fee") }}</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#1e293b;font-size:13.5px;font-weight:700;">{{ currency or "INR" }} {{ amount }}</td>
+                      </tr>
+                      {% endif %}
+                      {% if payment_name %}
+                      <tr>
+                        <td class="table-col-label" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:13.5px;">{{ _("Reference ID") }}</td>
+                        <td class="table-col-val" align="right" style="padding:8px 0;border-top:1px solid #f1f5f9;color:#64748b;font-size:12.5px;font-family:monospace;word-break:break-all;">{{ payment_name }}</td>
+                      </tr>
+                      {% endif %}
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 22px;">
+                {{ _("You can resume your enrollment at your convenience from the program page.") }}
+              </p>
+
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:20px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{ link }}" class="cta-btn"
+                      style="display:inline-block;background-color:#1d4ed8;background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 100%);color:#ffffff !important;text-decoration:none;font-size:15px;font-weight:700;padding:14px 34px;border-radius:10px;letter-spacing:0.2px;box-shadow:0 4px 12px rgba(37,99,235,0.25);-webkit-text-size-adjust:none;">
+                      {{ _("View program details") }} &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:0;text-align:center;color:#8390a2;font-size:12px;line-height:1.5;">
+                {{ _("If the button doesn't work, copy this link:") }}<br>
+                <a href="{{ link }}" style="color:#2563eb;word-break:break-all;text-decoration:underline;">{{ link }}</a>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center" class="footer-cell" style="background-color:#0f172a;padding:24px 28px;text-align:center;">
+              <p style="color:#ffffff;font-size:14px;font-weight:600;margin:0 0 6px;">StrideNex</p>
+              <p style="color:#94a3b8;font-size:12px;margin:0 0 10px;line-height:1.5;">
+                {{ _("We're excited to have you learning with us on") }} {{ brand_name or "StrideNex" }}.
+              </p>
+              <p style="color:#64748b;font-size:11px;margin:0;line-height:1.5;">
+                {{ brand_name or "StrideNex" }}
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        <!--[if mso]>
+        </td></tr>
+        </table>
+        <![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

@@ -24,19 +24,12 @@ class CourseChapter(Document):
 		notify_course_content_update(
 			course=self.course,
 			chapter_title=self.title,
-			update_type="New Chapter Added",
 			update_description=f"A new chapter '{self.title}' has been added to your course.",
 		)
 
 
-def notify_course_content_update(course, chapter_title, update_type="New Chapter Added", update_description=None, recipients=None):
-	"""Item 18: Email enrolled students when course content is significantly updated."""
-	outgoing = frappe.get_cached_value(
-		"Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "name"
-	)
-	if not (outgoing or frappe.conf.get("mail_login")):
-		return
-
+def notify_course_content_update(course, chapter_title, update_description=None, recipients=None):
+	"""Create an in-app notification for students enrolled in a published course."""
 	students = recipients
 	if not students:
 		is_published = frappe.db.get_value("LMS Course", course, "published")
@@ -52,14 +45,9 @@ def notify_course_content_update(course, chapter_title, update_type="New Chapter
 		return
 
 	course_title = frappe.db.get_value("LMS Course", course, "title") or course
-	from lms.lms.utils import get_frontend_url, get_lms_route
 	from frappe.desk.doctype.notification_log.notification_log import make_notification_logs
-	app_name = "Stridenex-LMS"
-	site_url = get_frontend_url()
-	course_link = f"/course/{course}"
-	subject = _("🚀 New content added to {0}: {1}").format(course_title, chapter_title)
+	from lms.lms.utils import get_lms_route
 
-	# 1. In-App System Notification
 	in_app_notif = frappe._dict(
 		{
 			"subject": _("🚀 New content added to {0}: {1}").format(
@@ -77,34 +65,6 @@ def notify_course_content_update(course, chapter_title, update_type="New Chapter
 		make_notification_logs(in_app_notif, students)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "LMS: Course content update in-app notification failed")
-
-	# 2. Email Notification
-
-	for student_email in students:
-		student_name = frappe.db.get_value("User", student_email, "full_name") or student_email
-		args = {
-			"student_name": student_name,
-			"course_title": course_title,
-			"course": course,
-			"chapter_title": chapter_title,
-			"update_type": update_type,
-			"update_description": update_description or _("New material has been published in your course. Continue your journey today!"),
-			"course_link": course_link,
-			"site_url": site_url,
-			"app_name": app_name,
-		}
-		try:
-			frappe.sendmail(
-				recipients=student_email,
-				subject=subject,
-				template="course_content_update",
-				args=args,
-				header=[subject, "blue"],
-				retry=3,
-				now=True,
-			)
-		except Exception:
-			frappe.log_error(frappe.get_traceback(), "LMS: Course content update email failed")
 
 
 def resolve_scorm_access(course: str, lesson: str | None) -> frappe._dict:

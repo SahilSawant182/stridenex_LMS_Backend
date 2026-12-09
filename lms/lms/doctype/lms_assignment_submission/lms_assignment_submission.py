@@ -147,7 +147,7 @@ class LMSAssignmentSubmission(Document):
 
 		assignment_title = self.assignment_title or frappe.db.get_value("LMS Assignment", self.assignment, "title") or self.assignment
 		student_name = frappe.db.get_value("User", self.member, "full_name") or self.member
-		link = get_lms_route(f"assignment-submission/{self.assignment}/{self.name}")
+		link = get_lms_route(f"assignments/{self.assignment}")
 
 		notification = frappe._dict(
 			{
@@ -205,10 +205,13 @@ class LMSAssignmentSubmission(Document):
 		course_name = self.course or frappe.db.get_value("LMS Assignment", self.assignment, "course")
 		course_title = frappe.db.get_value("LMS Course", course_name, "title") or "" if course_name else ""
 		assignment_title = self.assignment_title or frappe.db.get_value("LMS Assignment", self.assignment, "title") or self.assignment
-		from lms.lms.utils import get_frontend_url
+		from lms.lms.utils import get_frontend_url, get_lms_route
 		site_url = get_frontend_url()
-		app_name = "Stridenex-LMS"
-		submission_link = f"/assignment-submission/{self.assignment}/{self.name}"
+		app_name = (
+			frappe.db.get_single_value("Website Settings", "app_name")
+			or "Stridenex-LMS"
+		)
+		submission_link = get_lms_route(f"assignments/{self.assignment}")
 		submission_date = frappe.utils.format_datetime(self.creation or frappe.utils.now_datetime(), "medium")
 
 		subject = _("📥 New Assignment Submission: {0} by {1}").format(assignment_title, student_name)
@@ -409,18 +412,7 @@ def create_assignment(
 ):
     """
     Create LMS Assignment
-
-    Required:
-        title
-        type
-        question
-
-    type:
-        Document
-        PDF
-        URL
-        Image
-        Text
+    Owner will be the currently logged-in user.
     """
 
     try:
@@ -431,6 +423,12 @@ def create_assignment(
                 f"Invalid type. Allowed values: {', '.join(allowed_types)}",
                 400
             )
+
+        # Get logged-in user
+        current_user = frappe.session.user
+
+        if current_user == "Guest":
+            return error("Please login to create an assignment", 401)
 
         # Duplicate title check
         if frappe.db.exists("LMS Assignment", {"title": title}):
@@ -448,10 +446,12 @@ def create_assignment(
             "course": course,
             "grade_assignment": grade_assignment,
             "show_answer": show_answer,
-            "answer": answer
+            "answer": answer,
+            "owner": current_user
         })
 
         doc.insert(ignore_permissions=True)
+
         frappe.db.commit()
 
         return success(
@@ -459,13 +459,12 @@ def create_assignment(
             "Assignment created successfully"
         )
 
-    except Exception as e:
+    except Exception:
         frappe.log_error(
             frappe.get_traceback(),
             "Create Assignment API Error"
         )
-        return error(str(e), 500)
-
+        return error("Unable to create assignment", 500)
 
 # =========================================================
 # GET SINGLE ASSIGNMENT
@@ -504,35 +503,28 @@ def get_assignment(name):
 # =========================================================
 # GET ASSIGNMENTS
 # =========================================================
-
 @frappe.whitelist()
 def get_assignments(
     course=None,
-    type=None,
-    page=1,
-    page_size=20
+    start=0,
+    limit=20
 ):
-
     try:
-        page = int(page)
-        page_size = int(page_size)
+       
+        current_user = frappe.session.user
 
-        if page < 1:
-            page = 1
+        if current_user == "Guest":
+            return error("Authentication required", 401)
 
-        if page_size < 1:
-            page_size = 20
+        start = max(int(start), 0)
+        limit = min(max(int(limit), 1), 100)
 
-        if page_size > 100:
-            page_size = 100
-
-        filters = {}
+        filters = {
+            "owner": current_user
+        }
 
         if course:
             filters["course"] = course
-
-        if type:
-            filters["type"] = type
 
         assignments = frappe.get_all(
             "LMS Assignment",
@@ -541,34 +533,32 @@ def get_assignments(
                 "name",
                 "title",
                 "type",
+                "question",
                 "course",
                 "grade_assignment",
                 "show_answer",
+                "answer",
+                "owner",
                 "creation",
                 "modified"
             ],
-            order_by="modified desc",
-            limit_start=(page - 1) * page_size,
-            limit_page_length=page_size
+            order_by="creation desc",
+            start=start,
+            page_length=limit
         )
 
         total = frappe.db.count(
             "LMS Assignment",
-            filters
+            filters=filters
         )
 
-        return success(
-            {
-                "assignments": assignments,
-                "pagination": {
-                    "page": page,
-                    "page_size": page_size,
-                    "total": total,
-                    "total_pages": (total + page_size - 1) // page_size
-                }
-            },
-            "Assignments fetched successfully"
-        )
+        return success({
+            "assignments": assignments,
+            "total": total,
+            "start": start,
+            "limit": limit,
+            "current_user": current_user
+        }, "Assignments fetched successfully")
 
     except Exception as e:
         frappe.log_error(
@@ -576,7 +566,6 @@ def get_assignments(
             "Get Assignments API Error"
         )
         return error(str(e), 500)
-
 
 # =========================================================
 # UPDATE ASSIGNMENT

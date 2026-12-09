@@ -172,3 +172,111 @@ def get_certificate(course, member):
             "success": False,
             "message": "Failed to fetch certificate"
         }
+
+import frappe
+from frappe.rate_limiter import rate_limit
+
+
+@frappe.whitelist(allow_guest=True)
+@rate_limit(limit=20, seconds=60 * 60)
+def create_helpdesk_ticket(
+    subject=None,
+    description=None,
+    contact_name=None,
+    contact_email=None,
+    contact_phone=None,
+    priority="Medium",
+    ticket_type=None
+):
+    try:
+        # Validate required fields
+        if not subject:
+            return {
+                "status": "error",
+                "message": "Subject is required."
+            }
+
+        if not description:
+            return {
+                "status": "error",
+                "message": "Description is required."
+            }
+
+        if not contact_email:
+            return {
+                "status": "error",
+                "message": "Contact email is required."
+            }
+
+        if not frappe.utils.validate_email_address(contact_email):
+            return {
+                "status": "error",
+                "message": "Invalid contact email."
+            }
+
+        if len(subject) > 140:
+            return {
+                "status": "error",
+                "message": "Subject cannot exceed 140 characters."
+            }
+
+        # Validate priority
+        if priority and not frappe.db.exists("Issue Priority", priority):
+            frappe.throw("Invalid ticket priority.")
+
+        # Prepare ticket document
+        ticket_data = {
+            "doctype": "HD Ticket",
+            "subject": subject,
+            "description": description,
+            "priority": priority,
+            "status": "Open",
+        }
+
+        # Add optional fields only if available
+        meta = frappe.get_meta("HD Ticket")
+
+        optional_fields = {
+            "contact_name": contact_name,
+            "contact_email": contact_email,
+            "contact_phone": contact_phone,
+            "raised_by": contact_email,
+            "ticket_type": ticket_type
+        }
+
+        for field, value in optional_fields.items():
+            if value and meta.has_field(field):
+                ticket_data[field] = value
+
+        # Create ticket
+        ticket = frappe.get_doc(ticket_data)
+        ticket.insert(ignore_permissions=True)
+
+        frappe.db.commit()
+
+        return {
+            "status": "success",
+            "message": "Helpdesk ticket created successfully.",
+            "data": {
+                "ticket_id": ticket.name,
+                "subject": ticket.subject,
+                "description": ticket.description,
+                "status": ticket.status,
+                "priority": ticket.priority,
+                "contact_email": contact_email,
+                "creation": ticket.creation
+            }
+        }
+
+    except Exception:
+        frappe.db.rollback()
+
+        frappe.log_error(
+            frappe.get_traceback(),
+            "Create Helpdesk Ticket API Error"
+        )
+
+        return {
+            "status": "error",
+            "message": "Failed to create helpdesk ticket."
+        }

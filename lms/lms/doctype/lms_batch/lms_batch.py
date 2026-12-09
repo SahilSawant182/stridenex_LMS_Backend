@@ -26,6 +26,7 @@ from lms.lms.utils import (
 	format_timezone,
 	generate_slug,
 	get_assignment_details,
+	get_frontend_url,
 	get_instructors,
 	get_lesson_index,
 	get_lesson_url,
@@ -53,8 +54,16 @@ class LMSBatch(Document):
 		self.validate_conferencing_provider()
 
 	def on_update(self):
+		from lms.lms.doctype.course_instructor.course_instructor import notify_new_instructors
+
+		notify_new_instructors(self, self.get_doc_before_save())
+
 		if self.has_value_changed("published") and self.published:
-			frappe.enqueue(send_notification_for_published_batch, batch=self)
+			frappe.enqueue(
+				send_notification_for_published_batch,
+				batch=self,
+				publisher=frappe.session.user,
+			)
 
 	def autoname(self):
 		if not self.name and self.title:
@@ -244,7 +253,7 @@ class LMSBatch(Document):
 			update_payment_record("LMS Batch", self.name)
 
 
-def send_notification_for_published_batch(batch):
+def send_notification_for_published_batch(batch, publisher=None):
 	send_notification = frappe.db.get_single_value("LMS Settings", "send_notification_for_published_batches")
 	if not send_notification:
 		return
@@ -255,18 +264,43 @@ def send_notification_for_published_batch(batch):
 		return
 
 	if send_notification == "Email":
-		send_email_notification_for_published_batch(batch)
+		send_email_notification_for_published_batch(batch, publisher)
 	else:
-		send_system_notification_for_published_batch(batch)
+		send_system_notification_for_published_batch(batch, publisher)
 
 
-def send_email_notification_for_published_batch(batch):
+def send_email_notification_for_published_batch(batch, publisher=None):
 	brand_name = frappe.db.get_single_value("Website Settings", "app_name")
 	brand_logo = frappe.db.get_single_value("Website Settings", "banner_image")
-	subject = _("A new course has been published on {0}").format(brand_name)
+	subject = _("A new batch is available on {0}: {1}").format(brand_name, batch.title)
 	template = "published_batch_notification"
-	students = frappe.get_all("User", {"enabled": 1}, pluck="name")
-	instructors = get_instructors("LMS Batch", batch.name)
+	students = []
+	for user in frappe.get_all(
+		"User",
+		{"enabled": 1, "name": ["not in", ["Guest", publisher]] if publisher else ["!=", "Guest"]},
+		["name", "email"],
+	):
+		email = frappe.utils.validate_email_address(user.email)
+		if email:
+			students.append(email)
+	instructors = [
+		instructor for instructor in get_instructors("LMS Batch", batch.name)
+		if instructor.name != publisher
+	]
+	instructor_names = [instructor.name for instructor in instructors]
+	instructor_emails = {}
+	if instructor_names:
+		instructor_emails = {
+			user.name: frappe.utils.validate_email_address(user.email)
+			for user in frappe.get_all(
+				"User", {"name": ["in", instructor_names]}, ["name", "email"]
+			)
+		}
+	instructor_recipients = [
+		instructor_emails[instructor.name]
+		for instructor in instructors
+		if instructor_emails.get(instructor.name)
+	]
 
 	args = {
 		"brand_logo": brand_logo,
@@ -279,12 +313,12 @@ def send_email_notification_for_published_batch(batch):
 		"medium": batch.medium,
 		"timezone": format_timezone(batch.timezone, batch.start_date),
 		"instructors": instructors,
-		"batch_url": frappe.utils.get_url(get_lms_route(f"batches/{batch.name}")),
+		"batch_url": get_frontend_url(get_lms_route(f"batch/{batch.name}")),
 	}
 
 	try:
 		frappe.sendmail(
-			recipients=instructors,
+			recipients=instructor_recipients,
 			bcc=students,
 			subject=subject,
 			template=template,
@@ -293,26 +327,28 @@ def send_email_notification_for_published_batch(batch):
 		)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "LMS: Published batch notification email failed")
-	frappe.db.set_value("LMS Batch", batch.name, "notification_sent", 1)
+	else:
+		frappe.db.set_value("LMS Batch", batch.name, "notification_sent", 1)
 
 
-def send_system_notification_for_published_batch(batch):
-	students = frappe.get_all("User", {"enabled": 1}, pluck="name")
+def send_system_notification_for_published_batch(batch, publisher=None):
+	students = [
+		user for user in frappe.get_all("User", {"enabled": 1}, pluck="name")
+		if user != publisher
+	]
 	instructors = frappe.get_all("Course Instructor", {"parent": batch.name}, pluck="instructor")
 	instructor_name = frappe.db.get_value("User", instructors[0], "full_name")
 	notification = frappe._dict(
 		{
-			"subject": _("{0} has published a new batch {1}").format(
-				frappe.bold(instructor_name), frappe.bold(batch.title)
-			),
+			"subject": _("New batch available: {0}").format(batch.title),
 			"email_content": _(
-				"A new batch '{0}' has been published that might interest you. Check it out!"
-			).format(batch.title),
+				"{0} has published a new batch that is open for enrollment. View the batch details."
+			).format(instructor_name),
 			"document_type": "LMS Batch",
 			"document_name": batch.name,
 			"from_user": instructors[0] if instructors else None,
 			"type": "Alert",
-			"link": get_lms_route(f"batches/{batch.name}"),
+			"link": get_lms_route(f"batch/{batch.name}"),
 		}
 	)
 	make_notification_logs(notification, students)
@@ -649,52 +685,29 @@ def send_instructor_batch_start_reminder(batch, student_count=0):
 
 
 def send_mail(batch, student):
-	if batch.show_live_class:
-		subject = _("Your batch {0} is starting tomorrow").format(batch.title)
-		template = "batch_start_reminder"
-	else:
-		subject = _("You're enrolled in {0} – start whenever you're ready").format(batch.title)
-		template = "batch_start_reminder_recorded"
-
-	args = {
-		"student_name": student.member_name,
-		"title": batch.title,
-		"start_date": batch.start_date,
-		"start_time": batch.start_time,
-		"medium": batch.medium,
-		"name": batch.name,
-		"evaluation": batch.evaluation,
-		"evaluation_end_date": batch.evaluation_end_date,
-	}
-
-	try:
-		frappe.sendmail(
-			recipients=student.member,
-			subject=subject,
-			template=template,
-			args=args,
-			header=[_(f"Batch Start Reminder: {batch.title}"), "orange"],
-			retry=3,
-			now=True,
-		)
-	except Exception:
-		frappe.log_error(frappe.get_traceback(), "LMS: Student batch start reminder failed")
+	"""Disabled: Batch starts tomorrow student email notification is disabled."""
+	return
 
 
 def send_batch_start_today_notification():
-	"""N14 – In-app system notification fired on the day a batch starts for all enrolled students."""
+	"""N14 – In-app system notification & email fired on the day a batch starts for all enrolled students."""
 	batches = frappe.get_all(
 		"LMS Batch",
 		{"start_date": nowdate(), "published": 1},
-		["name", "title", "start_time", "medium"],
+		["name", "title", "start_time", "medium", "start_date"],
 	)
 
 	for batch in batches:
-		students = frappe.get_all("LMS Batch Enrollment", {"batch": batch.name}, pluck="member")
-		if not students:
+		enrollments = frappe.get_all(
+			"LMS Batch Enrollment",
+			{"batch": batch.name},
+			["member", "member_name"],
+		)
+		if not enrollments:
 			continue
 
-		link = get_lms_route(f"batches/{batch.name}")
+		link = get_lms_route(f"batch/{batch.name}")
+		students = [e.member for e in enrollments]
 		notification = frappe._dict(
 			{
 				"subject": _("🎓 Your batch {0} starts today! Get ready.").format(frappe.bold(batch.title)),
@@ -703,7 +716,7 @@ def send_batch_start_today_notification():
 				).format(batch.title),
 				"document_type": "LMS Batch",
 				"document_name": batch.name,
-				"from_user": frappe.session.user,
+				"from_user": frappe.session.user or "Administrator",
 				"type": "Alert",
 				"link": link,
 			}
@@ -712,6 +725,30 @@ def send_batch_start_today_notification():
 			make_notification_logs(notification, students)
 		except Exception:
 			frappe.log_error(frappe.get_traceback(), "LMS: Batch start today notification failed")
+
+		# Send kickoff email to enrolled students
+		for student in enrollments:
+			try:
+				args = {
+					"student_name": student.member_name,
+					"title": batch.title,
+					"start_date": batch.start_date,
+					"start_time": batch.start_time,
+					"medium": batch.medium,
+					"name": batch.name,
+					"batch_url": get_frontend_url(get_lms_route(f"batch/{batch.name}")),
+				}
+				frappe.sendmail(
+					recipients=student.member,
+					subject=_("🎓 Your batch {0} starts today! Get ready.").format(batch.title),
+					template="batch_start_today",
+					args=args,
+					header=None,
+					retry=3,
+					now=False,
+				)
+			except Exception:
+				frappe.log_error(frappe.get_traceback(), "LMS: Student batch start today email failed")
 
 		instructors = frappe.get_all(
 			"Course Instructor",

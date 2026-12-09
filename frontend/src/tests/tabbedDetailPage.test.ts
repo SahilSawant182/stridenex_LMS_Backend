@@ -83,6 +83,7 @@ const SettingsBody = defineComponent({
 
 type Tab = {
 	key: string
+	hashAliases?: string[]
 	label: string
 	icon: string
 	component: Component
@@ -238,6 +239,16 @@ describe('TabbedDetailPage hash', () => {
 		const { wrapper } = await mountPage({ tabs: tabs(), hash: '#settings' })
 
 		expect(wrapper.find('[data-testid="body-settings"]').exists()).toBe(true)
+	})
+
+	it('opens an aliased tab and removes a duplicate hash fragment', async () => {
+		const { wrapper, router } = await mountPage({
+			tabs: tabs({ dashboard: { hashAliases: ['students'] } }),
+			hash: '#students#students',
+		})
+
+		expect(wrapper.find('[data-testid="body-dashboard"]').exists()).toBe(true)
+		expect(router.currentRoute.value.hash).toBe('#students')
 	})
 
 	it('writes the tab key into the hash, not its translated label', async () => {

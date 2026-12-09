@@ -195,6 +195,7 @@ const tabs = computed(() => {
 		},
 		{
 			key: 'dashboard',
+			hashAliases: ['students'],
 			label: __('Dashboard'),
 			component: markRaw(AdminBatchDashboard),
 			icon: 'lucide-trending-up',

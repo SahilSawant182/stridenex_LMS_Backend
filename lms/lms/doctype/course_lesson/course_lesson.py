@@ -31,6 +31,8 @@ from lms.lms.permissions import (
 from lms.lms.utils import (
 	get_course_progress,
 	get_editorjs_blocks,
+	get_frontend_url,
+	get_lms_route,
 	guest_access_allowed,
 	is_demo_course,
 	moderators_among,
@@ -40,10 +42,27 @@ from lms.lms.utils import (
 
 from ...md import find_macros
 
+COURSE_CONTENT_UPDATE_FIELDS = (
+	"title",
+	"body",
+	"content",
+	"youtube",
+	"question",
+	"file_type",
+	"quiz_id",
+	"include_in_preview",
+)
+
 
 class CourseLesson(Document):
 	def after_insert(self):
 		self.validate_progress_recalculation()
+		notify_enrolled_students_of_content_update(
+			course=self.course,
+			lesson_title=self.title,
+			update_type=_("New lesson added"),
+			update_description=_("A new lesson has been added to your course."),
+		)
 
 	def on_trash(self):
 		cleanup_lesson_backreferences(self.name)
@@ -97,6 +116,18 @@ class CourseLesson(Document):
 
 	def on_update(self):
 		self.validate_quiz_id()
+		if not self.get_doc_before_save():
+			return
+
+		if any(self.has_value_changed(field) for field in COURSE_CONTENT_UPDATE_FIELDS):
+			notify_enrolled_students_of_content_update(
+				course=self.course,
+				lesson_title=self.title,
+				update_type=_("Lesson content updated"),
+				update_description=_(
+					"New learning material has been added or updated in this lesson."
+				),
+			)
 
 	def validate_progress_recalculation(self):
 		if not self.course or not self.chapter:
@@ -142,6 +173,54 @@ class CourseLesson(Document):
 						"lesson": self.name,
 					},
 				)
+
+
+def notify_enrolled_students_of_content_update(
+	course: str, lesson_title: str, update_type: str, update_description: str
+) -> None:
+	if not frappe.db.get_value("LMS Course", course, "published"):
+		return
+
+	students = frappe.get_all(
+		"LMS Enrollment",
+		{"course": course, "member_type": "Student"},
+		pluck="member",
+	)
+	if not students:
+		return
+
+	course_title = frappe.db.get_value("LMS Course", course, "title") or course
+	site_url = get_frontend_url()
+	course_link = get_lms_route(f"courses/{course}")
+	subject = _("{0}: {1}").format(update_type, course_title)
+
+	for student_email in students:
+		student_name = frappe.db.get_value("User", student_email, "full_name") or student_email
+		args = {
+			"student_name": student_name,
+			"course_title": course_title,
+			"course": course,
+			"chapter_title": lesson_title,
+			"update_type": update_type,
+			"update_description": update_description,
+			"course_link": course_link,
+			"site_url": site_url,
+			"app_name": "Stridenex-LMS",
+		}
+		try:
+			frappe.sendmail(
+				recipients=student_email,
+				subject=subject,
+				template="course_content_update",
+				args=args,
+				header=[subject, "blue"],
+				retry=3,
+				now=True,
+			)
+		except Exception:
+			frappe.log_error(
+				frappe.get_traceback(), "LMS: Course content update email failed"
+			)
 
 
 def may_restamp_quiz(quiz: str, lesson: str) -> bool:

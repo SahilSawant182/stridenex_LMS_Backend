@@ -23,6 +23,7 @@ export const routes = [
 		children: [
 			{
 				path: 'new',
+				alias: 'create',
 				name: 'NewCourse',
 				component: () => import('@/pages/Forms/NewCourseForm.vue'),
 			},
@@ -32,6 +33,10 @@ export const routes = [
 				component: () => import('@/pages/Forms/CourseImportForm.vue'),
 			},
 		],
+	},
+	{
+		path: '/course/:courseName',
+		redirect: (to) => `/courses/${to.params.courseName}`,
 	},
 	{
 		path: '/courses/:courseName',
@@ -79,6 +84,7 @@ export const routes = [
 		children: [
 			{
 				path: 'new',
+				alias: 'create',
 				name: 'NewBatch',
 				component: () => import('@/pages/Forms/NewBatchForm.vue'),
 			},
@@ -86,6 +92,10 @@ export const routes = [
 	},
 	{
 		path: '/batches/details/:batchName',
+		redirect: (to) => `/batches/${to.params.batchName}`,
+	},
+	{
+		path: '/batch/:batchName',
 		redirect: (to) => `/batches/${to.params.batchName}`,
 	},
 	{

@@ -1,38 +1,165 @@
-<div style="width: 70%; margin: 0 auto;">
-    <img src="{{ brand_logo }}" alt="{{ (brand_name or _("Logo")) | e }}" style="width: 30px; height: 30px;" />
-    <p style="font-size: 16px; font-weight: 600;">
-        {{ _("Hello Learner") }},
-    </p>
-    <p>
-        {{ _("A new course has been published on ")}} {{ brand_name }} {{ _("that might interest you!") }} {{ _("Here are the details:") }}
-    </p>
-    <div style="background-color: #F8F8F8; border-radius: 12px; padding: 12px; margin-bottom: 6px;">
-        <div style="font-weight: 600; margin-bottom: 6px;">
-            {{ title }}
-        </div>
-        <div>
-            {{ short_introduction }}
-        </div>
-        <div style="margin-top: 20px;">
-            {% for instructor in instructors %}
-                <div style="display: flex; align-items: center; margin-bottom: 5px;">
-                    {% if instructor.user_image %}
-                    <img src="{{ instructor.user_image }}" alt="" style="width: 20px; height: 20px; border-radius: 50%; margin-right: 5px;" />
-                    {% else %}
-                    <div style="width: 20px; height: 20px; border-radius: 50%; background-color: #ccc; display: flex; align-items: center; justify-content: center; margin-right: 5px;">
-                        <span style="font-size: 12px; color: #fff;">
-                            {{ instructor.full_name.split("")[0] | upper }}
-                        </span>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>{{ title }}</title>
+  <style type="text/css">
+    body, table, td, a {
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
+    }
+    table, td {
+      mso-table-lspace: 0pt;
+      mso-table-rspace: 0pt;
+      border-collapse: collapse !important;
+    }
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .email-card {
+      width: 100% !important;
+      max-width: 600px !important;
+      margin: 0 auto !important;
+    }
+    @media only screen and (max-width: 600px) {
+      .outer-wrap { padding: 12px 8px !important; }
+      .email-card { width: 100% !important; max-width: 100% !important; border-radius: 12px !important; }
+      .header-cell { padding: 26px 18px !important; }
+      .header-title { font-size: 21px !important; line-height: 28px !important; }
+      .body-cell { padding: 22px 16px !important; }
+      .inner-cell { padding: 16px 14px !important; }
+      .footer-cell { padding: 22px 16px !important; }
+      .cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; padding: 14px 16px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:#f1f5f9;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" align="center" style="width:100%;margin:0;padding:0;background-color:#f1f5f9;">
+    <tr>
+      <td align="center" valign="top" class="outer-wrap" style="padding:32px 16px;">
+        <!--[if mso]>
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" align="center">
+        <tr><td>
+        <![endif]-->
+        <table role="presentation" align="center" class="email-card" width="100%" cellspacing="0" cellpadding="0" border="0"
+          style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(15,23,42,0.06);">
+
+          <!-- Top Brand Bar -->
+          <tr>
+            <td style="padding:16px 28px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:17px;font-weight:800;color:#0f0fbd;letter-spacing:-0.3px;">
+                    Stride<span style="color:#ff6b00;">Nex</span>
+                  </td>
+                  <td align="right" style="font-size:11px;font-weight:700;color:#0f0fbd;background:#e0e7ff;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:0.5px;">
+                    NEW COURSE
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td align="center" class="header-cell"
+              style="background-color:#1e1b4b;background:linear-gradient(135deg,#0f0fbd 0%,#2563eb 100%);padding:36px 32px;text-align:center;">
+              <div
+                style="display:inline-block;background:rgba(255,255,255,0.18);border-radius:50%;width:60px;height:60px;line-height:60px;font-size:30px;margin-bottom:14px;text-align:center;">
+                ✨</div>
+              <h1 class="header-title" style="color:#ffffff;font-size:24px;font-weight:700;margin:0 0 8px;letter-spacing:-0.4px;line-height:1.3;word-break:break-word;">
+                {{ title }}
+              </h1>
+              <p style="color:rgba(255,255,255,0.88);font-size:14px;margin:0;line-height:1.4;">
+                {{ _("A new course has been published that might interest you!") }}
+              </p>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td class="body-cell" style="padding:32px 30px;background-color:#ffffff;">
+              <p style="color:#1e293b;font-size:15px;margin:0 0 14px;font-weight:600;">
+                {{ _("Hello Learner") }},
+              </p>
+
+              <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 20px;">
+                {{ _("A new course has been published on ") }} {{ brand_name }} {{ _("that might interest you!") }} {{ _("Here are the details:") }}
+              </p>
+
+              <!-- Course Info Card -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="background-color:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;margin-bottom:22px;">
+                <tr>
+                  <td class="inner-cell" style="padding:18px 20px;">
+                    <div style="font-weight:700;font-size:16px;color:#0f172a;margin-bottom:8px;word-break:break-word;">
+                      {{ title }}
+                    </div>
+                    {% if short_introduction %}
+                    <div style="color:#475569;font-size:13.5px;line-height:1.6;margin-bottom:14px;">
+                      {{ short_introduction }}
                     </div>
                     {% endif %}
-                    <div>
-                        {{ instructor.full_name }}
+
+                    {% if instructors %}
+                    <div style="padding-top:12px;border-top:1px solid #e2e8f0;">
+                      <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:#64748b;text-transform:uppercase;margin-bottom:10px;">
+                        Instructors
+                      </div>
+                      {% for instructor in instructors %}
+                      <div style="display:flex;align-items:center;margin-bottom:8px;">
+                        {% if instructor.user_image %}
+                        <img src="{{ instructor.user_image }}" alt="" style="width:24px;height:24px;border-radius:50%;margin-right:8px;vertical-align:middle;" />
+                        {% endif %}
+                        <span style="color:#1e293b;font-size:13.5px;font-weight:600;">
+                          {{ instructor.full_name }}
+                        </span>
+                      </div>
+                      {% endfor %}
                     </div>
-                </div>
-            {% endfor %}
-        </div>
-    </div>
-    <a href="{{ course_url }}" style="display: inline-block; padding: 4px 8px; background-color: #171717; color: #fff; text-decoration: none; cursor: pointer; border-radius: 8px; margin-top: 10px;">
-        {{ _("Checkout the course") }}
-    </a>
-</div>
+                    {% endif %}
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{ course_url }}" class="cta-btn"
+                      style="display:inline-block;background-color:#0f0fbd;background:linear-gradient(135deg,#0f0fbd 0%,#2563eb 100%);color:#ffffff !important;text-decoration:none;font-size:15px;font-weight:700;padding:14px 34px;border-radius:10px;letter-spacing:0.2px;box-shadow:0 4px 12px rgba(15,15,189,0.25);-webkit-text-size-adjust:none;">
+                      {{ _("Checkout the course") }} &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center" class="footer-cell" style="background-color:#0f172a;padding:24px 28px;text-align:center;">
+              <p style="color:#ffffff;font-size:14px;font-weight:600;margin:0 0 6px;">StrideNex</p>
+              <p style="color:#94a3b8;font-size:12px;margin:0;line-height:1.5;">
+                {{ _("Keep learning and exploring new skills") }} &bull; StrideNex LMS
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        <!--[if mso]>
+        </td></tr>
+        </table>
+        <![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

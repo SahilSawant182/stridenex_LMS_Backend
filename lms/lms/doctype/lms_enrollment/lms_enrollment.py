@@ -81,23 +81,23 @@ class LMSEnrollment(Document):
 			as_dict=True,
 		)
 
-		if course_details.disable_self_learning and not is_admin():
-			frappe.throw(
-				_(
-					"You cannot enroll in this course as self-learning is disabled. Please contact the Administrator."
-				)
-			)
-
 		if self.enrollment_from_batch:
 			if not frappe.db.exists(
 				"Batch Course", {"parent": self.enrollment_from_batch, "course": self.course}
 			):
 				frappe.throw(_("This batch is not associated with this course."))
 
-			if frappe.db.exists(
+			if self.flags.from_batch_enrollment or frappe.db.exists(
 				"LMS Batch Enrollment", {"batch": self.enrollment_from_batch, "member": self.member}
 			):
 				return
+
+		if course_details.disable_self_learning and not is_admin():
+			frappe.throw(
+				_(
+					"You cannot enroll in this course as self-learning is disabled. Please contact the Administrator."
+				)
+			)
 
 		if not course_details.published and not is_admin():
 			frappe.throw(_("You cannot enroll in an unpublished course."))
@@ -538,8 +538,8 @@ def send_inactivity_reminders(target_days=None, member=None, course=None):
 
 	enrollments = frappe.get_all(
 		"LMS Enrollment",
-		filters=filters,
-		fields=["name", "member", "course", "progress", "creation", "modified"],
+		filters,
+		["name", "member", "course", "progress", "creation", "modified"],
 	)
 
 	from lms.lms.utils import get_frontend_url
@@ -565,26 +565,27 @@ def send_inactivity_reminders(target_days=None, member=None, course=None):
 
 		student_name = frappe.db.get_value("User", enr.member, "full_name") or enr.member
 		course_title = frappe.db.get_value("LMS Course", enr.course, "title") or enr.course
-		course_link = f"/course/{enr.course}"
+		course_link = get_lms_route(f"courses/{enr.course}")
+		course_url = get_frontend_url(course_link)
 
 		args = {
 			"student_name": student_name,
 			"course_title": course_title,
+			"course_name": enr.course,
 			"progress": int(enr.progress or 0),
 			"last_active": format_date(last_active_time, "medium"),
 			"site_url": site_url,
 			"course_link": course_link,
+			"course_url": course_url,
 			"app_name": app_name,
 		}
 
 		if should_send_7:
 			subject = _("👋 We miss you! Continue learning {0}").format(course_title)
 			template = "student_inactivity_7days"
-			header_color = "indigo"
 		else:
 			subject = _("⏰ Final reminder: Your course {0} is waiting!").format(course_title)
 			template = "student_inactivity_14days"
-			header_color = "purple"
 
 		try:
 			frappe.sendmail(
@@ -592,7 +593,7 @@ def send_inactivity_reminders(target_days=None, member=None, course=None):
 				subject=subject,
 				template=template,
 				args=args,
-				header=[subject, header_color],
+				header=None,
 				retry=3,
 				now=False,
 			)

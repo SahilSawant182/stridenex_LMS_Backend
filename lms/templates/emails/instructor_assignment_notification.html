@@ -1,67 +1,178 @@
-<!-- Item 66: Instructor Assignment - Instructor Added to Course or Batch -->
-<div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
-
-  <!-- Header -->
-  <div style="background: linear-gradient(135deg, #1e293b 0%, #334155 50%, #475569 100%); border-radius: 16px 16px 0 0; padding: 40px 36px 32px; text-align: center;">
-    <div style="display:inline-block; background: rgba(255,255,255,0.15); border-radius: 50%; width: 64px; height: 64px; line-height: 64px; font-size: 32px; margin-bottom: 16px;">🎯</div>
-    <h1 style="color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.5px;">You've Been Assigned as Instructor!</h1>
-    <p style="color: rgba(255,255,255,0.85); font-size: 14px; margin: 0;">New teaching assignment in {{ app_name }}</p>
-  </div>
-
-  <!-- Body -->
-  <div style="background: #f8fafc; padding: 36px 36px 28px; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;">
-
-    <p style="color: #1e293b; font-size: 16px; margin: 0 0 20px;">Hi <strong>{{ instructor_name }}</strong>,</p>
-
-    <p style="color: #475569; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
-      You have been added as an instructor for the {{ assignment_type }} <strong style="color: #1e293b;">{{ title }}</strong> by <strong style="color: #1e293b;">{{ assigned_by }}</strong>.
-    </p>
-
-    <!-- Assignment Details Card -->
-    <div style="background: #ffffff; border-radius: 12px; border: 1px solid #cbd5e1; padding: 20px 24px; margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
-      <div style="font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #475569; text-transform: uppercase; margin-bottom: 12px;">📌 Assignment Overview</div>
-      <table style="width: 100%; border-collapse: collapse;">
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 40%;">Assignment Type</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700;">{{ assignment_type }} Instructor</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Title</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 700;">{{ title }}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Assigned By</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600;">{{ assigned_by }}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Assigned On</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600;">{{ assigned_date }}</td>
-        </tr>
-        {% if start_date %}
-        <tr>
-          <td style="padding: 8px 0; color: #64748b; font-size: 14px; border-top: 1px solid #f1f5f9;">Start Date</td>
-          <td style="padding: 8px 0; color: #1e293b; font-size: 14px; font-weight: 600;">{{ start_date }}</td>
-        </tr>
-        {% endif %}
-      </table>
-    </div>
-
-    <!-- CTA Button -->
-    <div style="text-align: center; margin-bottom: 24px;">
-      <a href="{{ site_url }}{{ dashboard_link }}" style="display: inline-block; background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 700; padding: 14px 36px; border-radius: 10px; letter-spacing: 0.3px;">
-        🚀 Open Instructor Workspace
-      </a>
-    </div>
-
-    <p style="color: #94a3b8; font-size: 13px; text-align: center; margin: 0;">
-      You now have access to manage course contents, live sessions, and evaluate assignments.
-    </p>
-  </div>
-
-  <!-- Footer -->
-  <div style="background: #0f172a; border-radius: 0 0 16px 16px; padding: 24px 36px; text-align: center;">
-    <p style="color: rgba(255,255,255,0.7); font-size: 13px; margin: 0 0 8px;">Welcome to the teaching team! 🌟</p>
-    <p style="color: rgba(255,255,255,0.45); font-size: 12px; margin: 0;">{{ app_name }} &bull; <a href="{{ site_url }}" style="color: rgba(255,255,255,0.45); text-decoration: none;">{{ site_url }}</a></p>
-  </div>
-
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
+	{{ _("You have a new teaching assignment in") }} {{ app_name }}.
 </div>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="x-apple-disable-message-reformatting" />
+  <title>{{ assignment_type | e }}: {{ title | e }}</title>
+  <style type="text/css">
+    body, table, td, a {
+      -webkit-text-size-adjust: 100%;
+      -ms-text-size-adjust: 100%;
+    }
+    table, td {
+      mso-table-lspace: 0pt;
+      mso-table-rspace: 0pt;
+      border-collapse: collapse !important;
+    }
+    body {
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100% !important;
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .email-card {
+      width: 100% !important;
+      max-width: 600px !important;
+      margin: 0 auto !important;
+    }
+    @media only screen and (max-width: 600px) {
+      .outer-wrap { padding: 12px 8px !important; }
+      .email-card { width: 100% !important; max-width: 100% !important; border-radius: 12px !important; }
+      .header-cell { padding: 26px 18px !important; }
+      .header-title { font-size: 21px !important; line-height: 28px !important; }
+      .body-cell { padding: 22px 16px !important; }
+      .inner-cell { padding: 16px 14px !important; }
+      .footer-cell { padding: 22px 16px !important; }
+      .cta-btn { display: block !important; width: 100% !important; box-sizing: border-box !important; text-align: center !important; padding: 14px 16px !important; }
+      .table-col-label { width: 40% !important; font-size: 13px !important; }
+      .table-col-val { width: 60% !important; font-size: 13px !important; text-align: right !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:#f1f5f9;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" align="center" style="width:100%;margin:0;padding:0;background-color:#f1f5f9;">
+    <tr>
+      <td align="center" valign="top" class="outer-wrap" style="padding:32px 16px;">
+        <!--[if mso]>
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" align="center">
+        <tr><td>
+        <![endif]-->
+        <table role="presentation" align="center" class="email-card" width="100%" cellspacing="0" cellpadding="0" border="0"
+          style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(15,23,42,0.06);">
+
+          <!-- Top Brand Bar -->
+          <tr>
+            <td style="padding:16px 28px;background:#ffffff;border-bottom:1px solid #f1f5f9;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="font-size:17px;font-weight:800;color:#0f0fbd;letter-spacing:-0.3px;">
+                    Stride<span style="color:#ff6b00;">Nex</span>
+                  </td>
+                  <td align="right" style="font-size:11px;font-weight:700;color:#1e3a8a;background:#dbeafe;padding:4px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:0.5px;">
+                    {{ _("TEACHING ASSIGNMENT") }}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td align="center" class="header-cell"
+              style="background-color:#183b63;background:linear-gradient(135deg,#183b63 0%,#1e40af 50%,#2563eb 100%);padding:36px 32px;text-align:center;">
+              <div
+                style="display:inline-block;background:rgba(255,255,255,0.18);border-radius:50%;width:60px;height:60px;line-height:60px;font-size:30px;margin-bottom:14px;text-align:center;">
+                👨‍🏫</div>
+              <p style="margin:0 0 8px 0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#bfdbfe;">
+                {{ _("NEW TEACHING ASSIGNMENT") }}
+              </p>
+              <h1 class="header-title" style="color:#ffffff;font-size:24px;font-weight:700;margin:0;letter-spacing:-0.4px;line-height:1.3;word-break:break-word;">
+                {{ assignment_type | e }}: {{ title | e }}
+              </h1>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td class="body-cell" style="padding:32px 30px;background-color:#ffffff;">
+              <p style="color:#1e293b;font-size:15px;margin:0 0 14px;font-weight:600;">
+                {{ _("Hello") }} <strong>{{ instructor_name | e }}</strong>,
+              </p>
+
+              <p style="color:#475569;font-size:14px;line-height:1.6;margin:0 0 24px;">
+                {{ _("You have been assigned as an instructor for this") }} {{ assignment_type | e }}
+                {{ _("by") }} <strong style="color:#1e293b;">{{ assigned_by | e }}</strong>.
+                {{ _("You can open your workspace to review the details.") }}
+              </p>
+
+              <!-- Details Card -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+                style="background-color:#ffffff;border-radius:12px;border:1px solid #e2e8f0;margin-bottom:24px;box-shadow:0 1px 4px rgba(0,0,0,0.06);overflow:hidden;">
+                <tr>
+                  <td class="inner-cell" style="padding:18px 20px;">
+                    <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:#1e40af;text-transform:uppercase;margin-bottom:12px;">
+                      {{ _("ASSIGNMENT DETAILS") }}
+                    </div>
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;">
+                      <tr>
+                        <td class="table-col-label" style="padding:9px 0;color:#64748b;font-size:13.5px;width:35%;">{{ _("Type") }}</td>
+                        <td class="table-col-val" align="right" style="padding:9px 0;color:#1e293b;font-size:13.5px;font-weight:600;">{{ assignment_type | e }}</td>
+                      </tr>
+                      <tr>
+                        <td class="table-col-label" style="padding:9px 0;color:#64748b;font-size:13.5px;border-top:1px solid #f1f5f9;">{{ _("Title") }}</td>
+                        <td class="table-col-val" align="right" style="padding:9px 0;color:#1e293b;font-size:13.5px;font-weight:600;word-break:break-word;border-top:1px solid #f1f5f9;">{{ title | e }}</td>
+                      </tr>
+                      <tr>
+                        <td class="table-col-label" style="padding:9px 0;color:#64748b;font-size:13.5px;border-top:1px solid #f1f5f9;">{{ _("Assigned by") }}</td>
+                        <td class="table-col-val" align="right" style="padding:9px 0;color:#1e293b;font-size:13.5px;font-weight:600;border-top:1px solid #f1f5f9;">{{ assigned_by | e }}</td>
+                      </tr>
+                      <tr>
+                        <td class="table-col-label" style="padding:9px 0;color:#64748b;font-size:13.5px;border-top:1px solid #f1f5f9;">{{ _("Assigned on") }}</td>
+                        <td class="table-col-val" align="right" style="padding:9px 0;color:#1e293b;font-size:13.5px;font-weight:600;border-top:1px solid #f1f5f9;">{{ assigned_date | e }}</td>
+                      </tr>
+                      {% if start_date %}
+                      <tr>
+                        <td class="table-col-label" style="padding:9px 0;color:#64748b;font-size:13.5px;border-top:1px solid #f1f5f9;">{{ _("Start date") }}</td>
+                        <td class="table-col-val" align="right" style="padding:9px 0;color:#1e293b;font-size:13.5px;font-weight:600;border-top:1px solid #f1f5f9;">{{ start_date | e }}</td>
+                      </tr>
+                      {% endif %}
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{ dashboard_url | e }}" class="cta-btn"
+                      style="display:inline-block;background-color:#1e40af;background:linear-gradient(135deg,#183b63 0%,#2563eb 100%);color:#ffffff !important;text-decoration:none;font-size:15px;font-weight:700;padding:14px 34px;border-radius:10px;letter-spacing:0.2px;box-shadow:0 4px 12px rgba(37,99,235,0.25);-webkit-text-size-adjust:none;">
+                      {{ workspace_action | e }} &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="color:#94a3b8;font-size:12px;text-align:center;margin:0;line-height:1.5;">
+                {{ _("If the button doesn't work, copy this link:") }}<br>
+                <a href="{{ dashboard_url | e }}" style="color:#2563eb;word-break:break-all;text-decoration:underline;">{{ dashboard_url | e }}</a>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center" class="footer-cell" style="background-color:#0f172a;padding:24px 28px;text-align:center;">
+              <p style="color:#ffffff;font-size:14px;font-weight:600;margin:0 0 6px;">StrideNex</p>
+              <p style="color:#94a3b8;font-size:12px;margin:0 0 10px;line-height:1.5;">
+                {{ _("Welcome to the teaching team.") }} &bull; {{ app_name | e }}
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        <!--[if mso]>
+        </td></tr>
+        </table>
+        <![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

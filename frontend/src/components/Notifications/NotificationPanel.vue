@@ -63,10 +63,34 @@
 								/>
 							</div>
 							<div>
+								<div
+									v-if="n.type === 'Batch' || isBatchStartReminder(n)"
+									class="mb-1 inline-flex rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-p-sm-medium text-purple-700"
+								>
+									{{ n.type === 'Batch' ? __('Batch') : __('Reminder') }}
+								</div>
 								<div v-safe-html:basic="decodeEntities(n.subject)" />
+								<div
+									v-if="(n.type === 'Batch' || isBatchStartReminder(n)) && n.email_content"
+									class="mt-2 rounded-lg bg-surface-gray-1 px-3 py-2 text-ink-gray-6"
+								>
+									{{ n.email_content }}
+								</div>
 								<div class="text-p-sm text-ink-gray-5">
 									{{ dayjs(n.creation).fromNow() }}
 								</div>
+								<button
+									v-if="(n.type === 'Batch' || isBatchStartReminder(n)) && n.link"
+									type="button"
+									class="mt-2 font-medium text-ink-purple-3 hover:underline"
+									@click.stop="onSelect(n)"
+								>
+									{{ n.type === 'Batch' ? __('View Discussion') : __('View Batch') }}
+									<span
+										class="lucide-arrow-up-right ms-1 inline-block size-4 align-text-bottom"
+										aria-hidden="true"
+									/>
+								</button>
 							</div>
 						</div>
 					</div>
@@ -137,6 +161,11 @@ const sidebarLeft = computed(() =>
 )
 
 const hasUnread = computed(() => notifications.data?.some((n) => !n.read))
+
+const isBatchStartReminder = (notification) =>
+	notification.type === 'Alert' &&
+	notification.document_type === 'LMS Batch' &&
+	/starts today/i.test(notification.subject || '')
 
 // Fetch on open (and refresh whenever the panel is reopened).
 watch(panelVisible, (open) => {

@@ -1,6 +1,8 @@
 # Copyright (c) 2022, Frappe and Contributors
 # See license.txt
 
+from unittest.mock import patch
+
 import frappe
 from frappe.utils import add_days, nowdate
 
@@ -38,6 +40,27 @@ class TestLMSBatch(BaseTestUtils):
 	def test_single_instructor_is_accepted(self):
 		batch = _new_batch([self.instructor.name]).insert()
 		self.assertEqual([row.instructor for row in batch.instructors], [self.instructor.name])
+
+	@patch("lms.lms.doctype.course_instructor.course_instructor.notify_instructor_assigned")
+	def test_adding_an_instructor_to_a_batch_sends_assignment_notification(self, notify):
+		batch = _new_batch([self.instructor.name]).insert()
+		notify.reset_mock()
+		new_instructor = self._create_user(
+			f"batch-instructor-added-{frappe.generate_hash(length=8)}@example.com",
+			"New",
+			"Instructor",
+			["Course Creator"],
+		)
+
+		batch.append("instructors", {"instructor": new_instructor.name})
+		batch.save()
+
+		notify.assert_called_once_with(
+			instructor=new_instructor.name,
+			parenttype="LMS Batch",
+			parent=batch.name,
+			assigned_by=frappe.session.user,
+		)
 
 	def test_duplicate_instructor_rejected_on_insert(self):
 		batch = _new_batch([self.instructor.name, self.instructor.name])
