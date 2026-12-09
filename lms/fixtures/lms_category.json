@@ -47,5 +47,12 @@
   "doctype": "LMS Category",
   "modified": "2023-06-15 18:01:41.598282",
   "name": "Framework"
+ },
+ {
+  "category": "Psychology",
+  "docstatus": 0,
+  "doctype": "LMS Category",
+  "modified": "2026-11-23 16:06:23.588524",
+  "name": "Psychology"
  }
 ]
